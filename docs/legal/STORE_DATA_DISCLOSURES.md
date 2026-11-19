@@ -42,6 +42,7 @@ Ne sortent **jamais** : fichiers photo de la galerie, temps d'écran par app (iO
 **Données non liées à l'utilisateur** — finalité *App Functionality* (ajouter *Analytics* si vous utilisez les traces de perf pour décider du produit) :
 
 | Diagnostics | Crash Data, Performance Data, Other Diagnostic Data | Sentry |
+| Usage Data | Product Interaction | PostHog (EU), seulement après accord dans l'app — finalité **Analytics** |
 
 Ne pas déclarer : Purchases (pas de SDK store branché, `PRODUCT.premium.storeOpen`), Location, Contacts, Health, Browsing History, Search History, Sensitive Info, Financial Info.
 ➜ **Le jour où un SDK d'achat (RevenueCat…) est branché : ajouter Purchases › Purchase History (lié, App Functionality).**
@@ -66,6 +67,7 @@ URL de politique : champ « Privacy Policy URL ». Les CGU vont dans la descript
 | App info and performance | Crash logs | Oui | **Non** | App functionality, Analytics |
 | App info and performance | Diagnostics | Oui | **Non** | App functionality, Analytics |
 | Device or other IDs | Device or other IDs | Oui (prudence : id d'installation Sentry, `device_id` de synchro) | Non | App functionality |
+| App activity | App interactions | Oui (seulement après accord) | **Oui** (opt-in, désactivable dans les réglages) | Analytics (PostHog, EU) |
 
 « Processed ephemerally » : Non. Ne pas déclarer : Location, Financial info, Health and fitness, Messages, Audio, Files and docs, Calendar, Contacts, Web browsing, Installed apps (la liste des apps n'est **pas** envoyée).
 

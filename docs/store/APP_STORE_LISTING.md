@@ -113,7 +113,7 @@ PURCHASES
 This version has no in-app purchases. The "Legend Pass" screen in onboarding only announces a future pass, with no price and no purchase button.
 
 PRIVACY
-No ads, no tracking, no third-party analytics. Crash reports (Sentry, EU region) contain no personal data. Privacy Policy and Terms of Use are linked in Settings > Legal.
+No ads, no tracking. Crash reports (Sentry, EU region) contain no personal data. Anonymous usage statistics (PostHog, EU region) are opt-in: the app asks first, sends nothing before the user agrees, never links them to the account, and they can be turned off in Settings. Privacy Policy and Terms of Use are linked in Settings > Legal.
 ```
 
 ## Age Rating (questionnaire)

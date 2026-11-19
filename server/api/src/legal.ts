@@ -4,7 +4,7 @@
 // LEGAL_PUBLISHER_ADDRESS (optional), LEGAL_CONTACT_EMAIL. A missing name or email renders as a visible "[to fill]".
 // Keep these texts in line with what the code actually does (docs/legal/STORE_DATA_DISCLOSURES.md).
 
-export const LEGAL_UPDATED = '2026-11-18';
+export const LEGAL_UPDATED = '2026-11-19';
 
 export interface LegalEnv {
   LEGAL_PUBLISHER_NAME?: string;
@@ -108,11 +108,19 @@ technical data only: device model, OS version, app version, the screen where the
 configured not to include your name, email, user id, IP address, screenshots or the content you create. Legal basis: our legitimate
 interest in keeping the app stable (art. 6(1)(f)). Reports are kept up to 90 days.</p>
 
-<h3>3.5 Purchases</h3>
+<h3>3.5 Anonymous usage statistics (only if you agree)</h3>
+<p>The app asks whether you want to share anonymous usage statistics. Nothing is collected or sent before you say yes. If you
+agree, the app sends a few events to PostHog (EU hosting): onboarding finished, focus session finished (mode, status, minutes
+rounded), leaderboard joined, account linked, offer screen viewed, with a random installation id. They never include your name,
+email, quests, journal, categories or any content you create, and they are not linked to your account. Legal basis: your consent
+(art. 6(1)(a)). You can withdraw it at any time in Settings; the app then stops sending and forgets the random id. Events are kept
+up to 12 months.</p>
+
+<h3>3.6 Purchases</h3>
 <p>Legend Pass subscriptions are sold and billed by Apple (App Store) or Google (Google Play). We never see your payment details.
 The store tells the app whether you have an active subscription.</p>
 
-<h3>3.6 Technical logs and abuse prevention</h3>
+<h3>3.7 Technical logs and abuse prevention</h3>
 <p>Our servers process IP addresses briefly to rate-limit requests and prevent abuse (for example, a hashed IP address may be kept
 with a leaderboard report sent without an account). Legal basis: legitimate interest (art. 6(1)(f)).</p>
 
@@ -121,6 +129,7 @@ with a leaderboard report sent without an account). Legal basis: legitimate inte
 <tr><th>Provider</th><th>Purpose</th><th>Location</th></tr>
 <tr><td>Neon (Databricks)</td><td>Database, authentication and API hosting for account, sync, leaderboard</td><td>United States (AWS us-east-2)</td></tr>
 <tr><td>Functional Software, Inc. (Sentry)</td><td>Crash and performance reports</td><td>European Union (Germany)</td></tr>
+<tr><td>PostHog Inc.</td><td>Anonymous usage statistics, only with your consent</td><td>European Union (Germany)</td></tr>
 <tr><td>Resend</td><td>Delivery of support messages to our inbox</td><td>United States</td></tr>
 <tr><td>Apple, Google</td><td>Optional sign-in, in-app purchases, app distribution</td><td>Worldwide</td></tr>
 </table>
