@@ -42,6 +42,8 @@ export interface RadarInput {
   dailyGoals: readonly DailyGoalVersion[];
   /** Null before onboarding: no goal applies. */
   profileStart: LocalDate | null;
+  /** Window to measure; defaults to the last 14 days `[today − 13, today]`. `today` stays the real day. */
+  window?: { from: LocalDate; to: LocalDate };
 }
 
 const MAX_VALUE = 100;
@@ -52,25 +54,27 @@ export function radarWindowStart(today: LocalDate): LocalDate {
   return addDays(today, -(PRODUCT.radar.windowDays - 1));
 }
 
-function windowDays(today: LocalDate): LocalDate[] {
+function windowDays(from: LocalDate, to: LocalDate): LocalDate[] {
   const days: LocalDate[] = [];
-  for (let day = radarWindowStart(today); day <= today; day = addDays(day, 1)) days.push(day);
+  for (let day = from; day <= to; day = addDays(day, 1)) days.push(day);
   return days;
 }
 
 const isCounted = (session: RadarSession) => session.status === 'completed' || session.status === 'stopped';
 
 /**
- * The four axes of "Current form" over the last 14 days (PRODUCT_SPEC §7). Pure: sessions and
+ * The four axes of "Focus form" over the last 14 days, or over `window` (PRODUCT_SPEC §7). Pure: sessions and
  * per-day totals come from the caller. An axis without enough data is `insufficient`, never 0.
  */
 export function computeRadar(input: RadarInput): RadarAxisResult[] {
   const { today, byDay, dailyGoals, profileStart } = input;
-  const days = windowDays(today);
-  const first = days[0] ?? today;
+  const from = input.window?.from ?? radarWindowStart(today);
+  const to = input.window?.to ?? today;
+  const last = to < today ? to : today;
+  const days = windowDays(from, last);
   const inWindow = input.sessions.filter((session) => {
     const day = toLocalDate(session.endedAt);
-    return isCounted(session) && day >= first && day <= today;
+    return isCounted(session) && day >= from && day <= last;
   });
 
   // Strength — felt focus: average rating × 20, unrated sessions ignored.

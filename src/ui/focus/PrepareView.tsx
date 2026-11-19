@@ -1,11 +1,10 @@
-import MaterialCommunityIcons from '@expo/vector-icons/MaterialCommunityIcons';
-import { useCallback, useState } from 'react';
-import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { useEffect, useState } from 'react';
+import { ScrollView, StyleSheet, View } from 'react-native';
 
 import { PRODUCT } from '../../config/product';
 import { listCategories } from '../../db/repositories';
-import type { SqlDb } from '../../db/SqlDb';
-import type { SessionMode } from '../../domain/types';
+import { currentRound, samePlan } from '../../domain/timer/pomodoroCycle';
+import type { Category, SessionMode } from '../../domain/types';
 import { useDb } from '../../hooks/useDb';
 import { useQuery } from '../../hooks/useQuery';
 import { useSingleFlight } from '../../hooks/useSingleFlight';
@@ -14,190 +13,168 @@ import { systemClock } from '../../services/clock';
 import { dataEvents } from '../../services/dataEvents';
 import { newId } from '../../services/ids';
 import { requestPermissionInContext } from '../../services/notificationService';
-import { loadQuestTarget, startSession } from '../../services/sessionService';
+import { touchAmbientPlayback } from '../../services/ambientPlayback';
+import { endCycle, getPomodoroCycle, startCycleSession } from '../../services/pomodoroService';
+import { startSession } from '../../services/sessionService';
 import { getTimerSettings } from '../../services/settingsService';
-import { Button } from '../components/Button';
-import { Chip } from '../components/Chip';
-import { Panel } from '../components/Panel';
-import { QuestCard } from '../components/QuestCard';
-import { SegmentedControl } from '../components/SegmentedControl';
-import { border, colors, panelAlpha, space, touch, type } from '../theme/tokens';
+import { HolographicGameButton } from '../components/HolographicGameButton';
+import { homeStage, space } from '../theme/tokens';
+import { useDefaultAmbience } from '../audio/useDefaultAmbience';
+import { type AmbienceId, DEFAULT_AMBIENCE_ID } from './prepare/ambiences';
+import { EnvironmentSelector } from './prepare/EnvironmentSelector';
+import type { FocusMapId } from './prepare/maps';
+import { focusMapId, setFocusMapId, setFocusPrepareBackdrop, setPrepareAmbientState, setSessionAmbienceId, setSessionMusicOn } from './sessionChrome';
+import { CategoryThemeSelector } from './prepare/CategoryThemeSelector';
+import { DurationSelector, type TimerChoice } from './prepare/DurationSelector';
+import { SessionHeader } from './prepare/SessionHeader';
 
 interface Props {
-  taskId?: string;
-  occurrenceId?: string;
+  /** Initial countdown length (e.g. the remaining minutes of a duration habit). */
+  minutes?: number;
+  /** Category picked up front (e.g. the habit the session was opened from). */
+  categoryId?: string;
+  /** Theme preview: keep the global focus backdrop and map untouched. */
+  preview?: boolean;
 }
 
-const modeOptions = [
-  { value: 'countdown', label: en.focus.prepare.countdown },
-  { value: 'stopwatch', label: en.focus.prepare.stopwatch },
-] as const;
+const NO_CATEGORIES: readonly Category[] = [];
 
-const presetOptions = PRODUCT.timer.focusPresetsMin.map((value) => ({
-  value: String(value),
-  label: en.onboarding.minutes(value),
-}));
-
-/** Session preparation: quest (when launched from one), category, mode and duration. */
-export function PrepareView({ taskId, occurrenceId }: Props) {
+/** RPG session setup: duration, category, ambience, then start. A session is tied to a category only. */
+export function PrepareView({ minutes, categoryId: initialCategoryId, preview = false }: Props) {
   const db = useDb();
-  const questFetcher = useCallback(
-    (conn: SqlDb) => loadQuestTarget(conn, { taskId, habitOccurrenceId: occurrenceId }),
-    [taskId, occurrenceId],
-  );
-  const quest = useQuery(['quests'], questFetcher).data ?? null;
-  const categories = useQuery(['categories'], listCategories).data ?? [];
-  const settings = useQuery(['settings'], getTimerSettings).data;
+  const categoryList = useQuery(['categories'], listCategories).data ?? NO_CATEGORIES;
 
-  const [questDismissed, setQuestDismissed] = useState(false);
-  const [categoryChoice, setCategoryChoice] = useState<string | null | undefined>(undefined);
-  const [mode, setMode] = useState<SessionMode>('countdown');
-  const [minutesChoice, setMinutesChoice] = useState<number | null>(null);
+  const [categoryId, setCategoryId] = useState<string | null>(initialCategoryId ?? null);
+  const [pickedChoice, setTimerChoice] = useState<TimerChoice | null>(null);
+  const cycle = useQuery(['sessions'], getPomodoroCycle).data;
+  // The player's saved default (Settings > Session & break), the product default until it loads.
+  const savedDefaultMin = useQuery(['settings'], getTimerSettings).data?.defaultFocusMin ?? PRODUCT.timer.defaultFocusMin;
+  // A cycle in progress is offered again unless the screen was opened for a given length.
+  const timerChoice: TimerChoice =
+    pickedChoice ??
+    (cycle && minutes === undefined
+      ? { mode: 'cycle', plan: cycle.plan }
+      : { mode: 'fixed', minutes: minutes ?? savedDefaultMin });
+  const [musicEnabled, setMusicEnabled] = useState(true);
+  const defaultAmbience = useDefaultAmbience();
+  const [sessionAmbienceOverride, setSessionAmbienceOverride] = useState<AmbienceId | null>(null);
+  const ambienceId =
+    sessionAmbienceOverride ?? (defaultAmbience.ready ? defaultAmbience.ambienceId : DEFAULT_AMBIENCE_ID);
+  const [mapId, setMapId] = useState<FocusMapId>(() => focusMapId());
   const [busy, run] = useSingleFlight();
 
-  const activeQuest = questDismissed ? null : quest;
-  const wantedCategory = categoryChoice !== undefined ? categoryChoice : (activeQuest?.categoryId ?? null);
-  // An archived category of the quest is no longer selectable: fall back to "Uncategorized".
-  const categoryId = categories.some((category) => category.id === wantedCategory) ? wantedCategory : null;
-  const minutes = minutesChoice ?? settings?.defaultFocusMin ?? PRODUCT.timer.defaultFocusMin;
+  useEffect(() => {
+    if (preview) return;
+    setFocusPrepareBackdrop(true);
+    return () => setFocusPrepareBackdrop(false);
+  }, [preview]);
 
-  const step = (delta: number) => {
-    const next = Math.min(PRODUCT.timer.maxFocusMin, Math.max(PRODUCT.timer.minFocusMin, minutes + delta));
-    setMinutesChoice(next);
+  useEffect(() => {
+    if (preview) return;
+    setPrepareAmbientState(musicEnabled, ambienceId);
+  }, [preview, musicEnabled, ambienceId]);
+
+  const cycleProgress =
+    cycle && timerChoice.mode === 'cycle' && samePlan(cycle.plan, timerChoice.plan) && currentRound(cycle) > 1
+      ? { round: currentRound(cycle), rounds: cycle.plan.rounds }
+      : null;
+
+  const pickMap = (id: FocusMapId) => {
+    setMapId(id);
+    if (!preview) setFocusMapId(id);
   };
+
+  const sessionMode: SessionMode = timerChoice.mode === 'free' ? 'stopwatch' : 'countdown';
+  const plannedMinutes = timerChoice.mode === 'fixed' ? timerChoice.minutes : null;
 
   const start = () =>
     run(async () => {
-      // Only a countdown needs an end alert. Asked once, in context; a refusal never blocks the session.
-      if (mode === 'countdown') await requestPermissionInContext(db, systemClock);
-      const result = await startSession(db, systemClock, newId, {
-        mode,
-        plannedSec: mode === 'countdown' ? minutes * 60 : null,
+      if (sessionMode === 'countdown') await requestPermissionInContext(db, systemClock);
+      const target = {
         categoryId,
-        taskId: activeQuest?.taskId ?? null,
-        habitOccurrenceId: activeQuest?.habitOccurrenceId ?? null,
-      });
-      // Refused because another session is active: the Focus screen switches to the running one.
-      if (!result.ok) dataEvents.emit('sessions');
+        taskId: null,
+        habitOccurrenceId: null,
+      };
+      const result =
+        timerChoice.mode === 'cycle'
+          ? await startCycleSession(db, systemClock, newId, timerChoice.plan, target)
+          : await startSession(db, systemClock, newId, {
+              mode: sessionMode,
+              plannedSec: sessionMode === 'countdown' && plannedMinutes !== null ? plannedMinutes * 60 : null,
+              ...target,
+            });
+      // A plain session leaves the cycle behind.
+      if (result.ok && timerChoice.mode !== 'cycle' && cycle) await endCycle(db, systemClock);
+      if (result.ok) {
+        setSessionMusicOn(musicEnabled);
+        setSessionAmbienceId(ambienceId);
+        setFocusMapId(mapId);
+        if (musicEnabled) void touchAmbientPlayback();
+      }
+      else dataEvents.emit('sessions');
     });
 
   return (
-    <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
-      <Text style={styles.title} accessibilityRole="header">
-        {en.focus.title}
-      </Text>
-
-      <QuestCard
-        title={activeQuest ? activeQuest.title : en.focus.freeSession}
-        subtitle={categories.find((category) => category.id === categoryId)?.name ?? en.focus.prepare.uncategorized}
-        right={
-          activeQuest ? (
-            <Pressable
-              onPress={() => setQuestDismissed(true)}
-              hitSlop={12}
-              accessibilityRole="button"
-              accessibilityLabel={en.focus.prepare.clearQuest}
-            >
-              <MaterialCommunityIcons name="close" size={22} color={colors.textMuted} />
-            </Pressable>
-          ) : undefined
-        }
-      />
-
-      <Panel alpha={panelAlpha.solid} style={styles.panel}>
-        <Text style={styles.label}>{en.focus.prepare.category}</Text>
-        <View style={styles.chips}>
-          <Chip
-            label={en.focus.prepare.uncategorized}
-            selected={categoryId === null}
-            onPress={() => setCategoryChoice(null)}
-          />
-          {categories.map((category) => (
-            <Chip
-              key={category.id}
-              label={category.name}
-              selected={categoryId === category.id}
-              onPress={() => setCategoryChoice(category.id)}
-            />
-          ))}
-        </View>
-
-        <Text style={styles.label}>{en.focus.prepare.mode}</Text>
-        <SegmentedControl
-          options={modeOptions}
-          value={mode}
-          onChange={setMode}
-          accessibilityLabel={en.focus.prepare.mode}
+    <View style={styles.scroll}>
+    <ScrollView
+      style={styles.scroll}
+      contentContainerStyle={styles.content}
+      keyboardShouldPersistTaps="handled" keyboardDismissMode="on-drag"
+      showsVerticalScrollIndicator={false}
+    >
+      <SessionHeader />
+      <View style={styles.sections}>
+        <DurationSelector
+          value={timerChoice}
+          onChange={setTimerChoice}
+          cyclePlanDefault={cycle?.plan}
+          cycleProgress={cycleProgress}
+          onRestartCycle={
+            preview
+              ? undefined
+              : () => {
+                  setTimerChoice(timerChoice);
+                  void run(() => endCycle(db, systemClock));
+                }
+          }
         />
-
-        {mode === 'countdown' ? (
-          <>
-            <Text style={styles.label}>{en.focus.prepare.duration}</Text>
-            <SegmentedControl
-              options={presetOptions}
-              value={String(minutes)}
-              onChange={(value) => setMinutesChoice(Number(value))}
-              accessibilityLabel={en.focus.prepare.duration}
-            />
-            <View style={styles.stepper}>
-              <Pressable
-                onPress={() => step(-PRODUCT.timer.customStepMin)}
-                disabled={minutes <= PRODUCT.timer.minFocusMin}
-                style={[styles.stepBtn, minutes <= PRODUCT.timer.minFocusMin && styles.disabled]}
-                accessibilityRole="button"
-                accessibilityLabel={en.focus.prepare.decrease}
-              >
-                <MaterialCommunityIcons name="minus" size={24} color={colors.actionBright} />
-              </Pressable>
-              <Text style={styles.minutes} accessibilityLiveRegion="polite">
-                {en.onboarding.minutes(minutes)}
-              </Text>
-              <Pressable
-                onPress={() => step(PRODUCT.timer.customStepMin)}
-                disabled={minutes >= PRODUCT.timer.maxFocusMin}
-                style={[styles.stepBtn, minutes >= PRODUCT.timer.maxFocusMin && styles.disabled]}
-                accessibilityRole="button"
-                accessibilityLabel={en.focus.prepare.increase}
-              >
-                <MaterialCommunityIcons name="plus" size={24} color={colors.actionBright} />
-              </Pressable>
-            </View>
-          </>
-        ) : (
-          <Text style={styles.muted}>{en.focus.prepare.stopwatchHint}</Text>
-        )}
-
-        <View style={styles.blocking} accessible accessibilityLabel={en.focus.blockingUnavailable}>
-          <MaterialCommunityIcons name="lock-open-variant-outline" size={18} color={colors.textMuted} />
-          <Text style={styles.note}>{en.focus.blockingUnavailable}</Text>
-        </View>
-      </Panel>
-
-      <Button label={en.focus.prepare.start} icon="play" large onPress={() => void start()} loading={busy} />
+        <CategoryThemeSelector categories={categoryList} value={categoryId} onChange={setCategoryId} />
+        <EnvironmentSelector
+          value={mapId}
+          onChange={pickMap}
+          musicEnabled={musicEnabled}
+          onMusicEnabledChange={setMusicEnabled}
+          ambienceId={ambienceId}
+          onAmbienceChange={setSessionAmbienceOverride}
+        />
+      </View>
     </ScrollView>
+      {/* Pinned under the setup: Start stays on screen even on short phones. */}
+      <View style={styles.start}>
+        <HolographicGameButton
+          fullWidth
+          tone="active"
+          label={en.focus.setup.start}
+          accessibilityLabel={en.focus.prepare.start}
+          disabled={busy}
+          loading={busy}
+          onPress={() => {
+            if (!preview) void start();
+          }}
+        />
+      </View>
+    </View>
   );
 }
 
 const styles = StyleSheet.create({
-  content: { paddingHorizontal: space.md, paddingVertical: space.sm, gap: space.md },
-  title: { ...type.title, color: colors.text },
-  panel: { gap: space.md },
-  label: { ...type.h2, fontWeight: '700', color: colors.text },
-  muted: { ...type.body, color: colors.textMuted },
-  chips: { flexDirection: 'row', flexWrap: 'wrap', gap: space.sm },
-  stepper: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: space.lg },
-  stepBtn: {
-    width: touch.min,
-    height: touch.min,
-    alignItems: 'center',
-    justifyContent: 'center',
-    borderRadius: touch.min / 2,
-    borderWidth: border.thin,
-    borderColor: colors.border,
-    backgroundColor: colors.cell,
+  scroll: { flex: 1 },
+  content: { paddingHorizontal: space.md, gap: space.sm, paddingBottom: space.xs },
+  sections: { gap: space.sm },
+  start: {
+    alignSelf: 'stretch',
+    marginHorizontal: space.md + homeStage.button.marginHorizontal,
+    paddingTop: space.sm,
+    paddingBottom: space.md,
   },
-  disabled: { opacity: 0.35 },
-  minutes: { fontSize: 34, lineHeight: 40, fontWeight: '700', color: colors.cyan, minWidth: 130, textAlign: 'center' },
-  blocking: { flexDirection: 'row', alignItems: 'center', gap: space.sm, paddingTop: space.xs },
-  note: { ...type.label, fontWeight: '400', color: colors.textMuted, flex: 1 },
 });

@@ -47,7 +47,7 @@ describe('dayCellStateText (the color is never the only signal)', () => {
 describe('radar text', () => {
   it('an axis without data reads "—" and is described as missing data, never 0', () => {
     expect(radarValueText(strengthMissing)).toBe('—');
-    expect(radarSampleText(strengthMissing)).toBe('2/3 rated sessions');
+    expect(radarSampleText(strengthMissing)).toBe('2/3 rated sessions needed');
     expect(radarAxisA11y(strengthMissing)).toContain('not enough data');
   });
 

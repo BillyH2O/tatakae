@@ -1,6 +1,6 @@
-import { useLocalSearchParams, useRouter } from 'expo-router';
+import { type Href, useLocalSearchParams, useRouter } from 'expo-router';
 import { useCallback, useState } from 'react';
-import { KeyboardAvoidingView, Platform, ScrollView, StyleSheet, Text, TextInput } from 'react-native';
+import { KeyboardAvoidingView, Platform, ScrollView, StyleSheet, Text } from 'react-native';
 
 import { getSessionHistoryItem, listCategories, xpForSession } from '../../../db/repositories';
 import type { SqlDb } from '../../../db/SqlDb';
@@ -10,15 +10,19 @@ import { toLocalDate } from '../../../domain/time/localDate';
 import { useDb } from '../../../hooks/useDb';
 import { useQuery } from '../../../hooks/useQuery';
 import { useSingleFlight } from '../../../hooks/useSingleFlight';
-import { en, formatDayLong, formatTimeOfDay } from '../../../i18n/en';
+import { PRODUCT } from '../../../config/product';
+import { en, formatDayLong, formatDuration, formatTimeOfDay } from '../../../i18n/en';
 import { systemClock } from '../../../services/clock';
 import { newId } from '../../../services/ids';
 import { correctSession } from '../../../services/sessionService';
 import { Button } from '../../../ui/components/Button';
+import { HolographicGameButton } from '../../../ui/components/HolographicGameButton';
 import { CategoryPicker } from '../../../ui/components/CategoryPicker';
+import { NumberStepper } from '../../../ui/components/NumberStepper';
 import { Panel } from '../../../ui/components/Panel';
-import { editErrorText, parseMinutes } from '../../../ui/sessionErrors';
+import { editErrorText } from '../../../ui/sessionErrors';
 import { colors, panelAlpha, space, type } from '../../../ui/theme/tokens';
+import { goBackOr } from '../../../ui/navigation/goBackOr';
 
 const SEC_PER_MIN = 60;
 const loadCategories = (db: SqlDb) => listCategories(db, { includeArchived: true });
@@ -36,7 +40,7 @@ export default function EditSessionScreen() {
       <Panel alpha={panelAlpha.solid} style={styles.panel}>
         <Text style={styles.body}>{item.loading ? en.stats.loading : en.stats.form.errors.not_found}</Text>
       </Panel>
-      <Button label={en.common.back} variant="ghost" onPress={() => router.back()} />
+      <Button label={en.common.back} variant="ghost" onPress={() => goBackOr(router, '/sessions' as Href)} />
     </ScrollView>
   );
 }
@@ -55,27 +59,25 @@ function EditForm({ session }: { session: SessionHistoryItem }) {
   const earned = useQuery(['xp'], xpFetcher).data;
   const categories = useQuery(['categories'], loadCategories).data;
 
-  const initialMinutes = String(Math.round(session.focusedSec / SEC_PER_MIN));
+  const initialMinutes = Math.max(1, Math.round(session.focusedSec / SEC_PER_MIN));
   const [minutes, setMinutes] = useState(initialMinutes);
   const [categoryId, setCategoryId] = useState<string | null>(session.categoryId);
   const [error, setError] = useState<string | null>(null);
 
-  const parsed = parseMinutes(minutes);
   // An untouched duration keeps the exact stored seconds (sessions are not always whole minutes).
-  const newFocusedSec =
-    minutes === initialMinutes ? session.focusedSec : parsed === null ? Number.NaN : parsed * SEC_PER_MIN;
+  const newFocusedSec = minutes === initialMinutes ? session.focusedSec : minutes * SEC_PER_MIN;
   const delta = earned !== undefined && Number.isFinite(newFocusedSec) ? xpDelta(earned, newFocusedSec) : null;
 
   const save = () =>
     run(async () => {
       const result = await correctSession(db, systemClock, newId, session.id, { focusedSec: newFocusedSec, categoryId });
-      if (result.ok) router.back();
+      if (result.ok) goBackOr(router, '/sessions' as Href);
       else setError(editErrorText(result.error));
     });
 
   return (
     <KeyboardAvoidingView style={styles.flex} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
-      <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
+      <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled" keyboardDismissMode="on-drag">
         <Panel alpha={panelAlpha.solid} style={styles.panel}>
           <Text style={styles.title} accessibilityRole="header">
             {en.stats.form.editTitle}
@@ -85,16 +87,17 @@ function EditForm({ session }: { session: SessionHistoryItem }) {
           </Text>
 
           <Text style={styles.label}>{en.stats.form.duration}</Text>
-          <TextInput
+          <NumberStepper
             value={minutes}
-            onChangeText={(text) => {
-              setMinutes(text);
+            onChange={(next) => {
+              setMinutes(next);
               setError(null);
             }}
-            style={styles.input}
-            keyboardType="number-pad"
-            maxLength={4}
-            accessibilityLabel={en.stats.form.duration}
+            min={1}
+            max={PRODUCT.stats.manualMaxMin}
+            step={PRODUCT.timer.customStepMin}
+            label={en.stats.form.duration}
+            format={(min) => formatDuration(min * SEC_PER_MIN)}
           />
           {delta === null ? null : <Text style={styles.caption}>{en.stats.form.xpDelta(delta)}</Text>}
 
@@ -108,13 +111,8 @@ function EditForm({ session }: { session: SessionHistoryItem }) {
             </Text>
           ) : null}
         </Panel>
-        <Button
-          label={en.stats.form.saveCorrection}
-          onPress={save}
-          loading={busy}
-          disabled={parsed === null && minutes !== initialMinutes}
-        />
-        <Button label={en.common.cancel} variant="ghost" onPress={() => router.back()} />
+        <HolographicGameButton fullWidth tone="active" label={en.stats.form.saveCorrection} onPress={save} loading={busy} accessibilityLabel={en.stats.form.saveCorrection} />
+        <Button label={en.common.cancel} variant="ghost" onPress={() => goBackOr(router, '/sessions' as Href)} />
       </ScrollView>
     </KeyboardAvoidingView>
   );
@@ -129,13 +127,4 @@ const styles = StyleSheet.create({
   caption: { ...type.caption, color: colors.textMuted },
   body: { ...type.body, color: colors.textMuted },
   error: { ...type.label, color: colors.danger },
-  input: {
-    ...type.body,
-    color: colors.text,
-    borderWidth: 1,
-    borderColor: colors.border,
-    borderRadius: 6,
-    padding: space.md,
-    minHeight: 44,
-  },
 });

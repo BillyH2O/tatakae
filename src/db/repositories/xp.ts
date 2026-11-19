@@ -26,6 +26,16 @@ export async function totalXp(db: SqlDb): Promise<number> {
   return row?.total ?? 0;
 }
 
+/** The keys among `sourceKeys` that already earned XP. */
+export async function existingXpSources(db: SqlDb, sourceKeys: readonly string[]): Promise<Set<string>> {
+  if (sourceKeys.length === 0) return new Set();
+  const rows = await db.all<{ source_key: string }>(
+    `SELECT source_key FROM xp_transactions WHERE source_key IN (${sourceKeys.map(() => '?').join(', ')})`,
+    [...sourceKeys],
+  );
+  return new Set(rows.map((row) => row.source_key));
+}
+
 export async function xpForSession(db: SqlDb, sessionId: string): Promise<number> {
   const row = await db.get<{ total: number }>(
     'SELECT COALESCE(SUM(amount), 0) AS total FROM xp_transactions WHERE session_id = ?',

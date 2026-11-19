@@ -1,33 +1,35 @@
-import { useRouter } from 'expo-router';
-import { useCallback, useMemo, useState } from 'react';
-import { KeyboardAvoidingView, Platform, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+import { type Href, useRouter } from 'expo-router';
+import { useState } from 'react';
+import { KeyboardAvoidingView, Platform, ScrollView, StyleSheet, Text, View } from 'react-native';
 
 import { listCategories } from '../../db/repositories';
 import type { SqlDb } from '../../db/SqlDb';
 import { PRODUCT } from '../../config/product';
+import { formatMinuteOfDay, parseTimeOfDay } from '../../domain/blocker/schedule';
 import { addDays, asLocalDate } from '../../domain/time/localDate';
 import { useDb } from '../../hooks/useDb';
 import { useQuery } from '../../hooks/useQuery';
 import { useSingleFlight } from '../../hooks/useSingleFlight';
 import { useToday } from '../../hooks/useToday';
-import { en, formatDayShort, formatTimeOfDay } from '../../i18n/en';
+import { en, formatDayShort, formatDuration, formatTimeOfDay } from '../../i18n/en';
 import { systemClock } from '../../services/clock';
 import { newId } from '../../services/ids';
-import { loadQuestContext } from '../../services/questService';
 import { createManualSession } from '../../services/sessionService';
 import { Button } from '../../ui/components/Button';
+import { HolographicGameButton } from '../../ui/components/HolographicGameButton';
 import { CategoryPicker } from '../../ui/components/CategoryPicker';
 import { Chip } from '../../ui/components/Chip';
-import { ConfirmDialog } from '../../ui/components/ConfirmDialog';
+import { SessionFocusModal } from '../../ui/components/SessionFocusModal';
+import { NumberStepper } from '../../ui/components/NumberStepper';
 import { Panel } from '../../ui/components/Panel';
-import { editErrorText, parseMinutes } from '../../ui/sessionErrors';
+import { TimeField } from '../../ui/components/TimeField';
+import { editErrorText } from '../../ui/sessionErrors';
 import { colors, panelAlpha, space, type } from '../../ui/theme/tokens';
+import { goBackOr } from '../../ui/navigation/goBackOr';
 
 const RECENT_DAYS = 7;
 const MS_PER_MIN = 60_000;
 const loadCategories = (db: SqlDb) => listCategories(db);
-
-type QuestChoice = { kind: 'task' | 'habit'; id: string } | null;
 
 /** Add a past session by hand. It is marked "Manual entry"; never in the future. */
 export default function NewSessionScreen() {
@@ -39,44 +41,29 @@ export default function NewSessionScreen() {
   const [dayChoice, setDayChoice] = useState<string | null>(null);
   const date = asLocalDate(dayChoice ?? today);
   const [time, setTime] = useState(() => formatTimeOfDay(systemClock.now() - PRODUCT.timer.defaultFocusMin * MS_PER_MIN));
-  const [minutes, setMinutes] = useState(String(PRODUCT.timer.defaultFocusMin));
+  const [minutes, setMinutes] = useState<number>(PRODUCT.timer.defaultFocusMin);
   const [categoryId, setCategoryId] = useState<string | null>(null);
-  const [quest, setQuest] = useState<QuestChoice>(null);
   const [error, setError] = useState<string | null>(null);
   const [confirmOverlap, setConfirmOverlap] = useState(false);
 
   const categories = useQuery(['categories'], loadCategories).data;
-  const questFetcher = useCallback((conn: SqlDb) => loadQuestContext(conn, date), [date]);
-  const questData = useQuery(['quests'], questFetcher).data;
-
-  const questChoices = useMemo(() => {
-    if (!questData) return [];
-    const tasks = questData.tasks
-      .filter((task) => task.status === 'open')
-      .map((task) => ({ kind: 'task' as const, id: task.id, title: task.title }));
-    const habits = questData.occurrences.flatMap((occurrence) => {
-      const habit = questData.habits.find((candidate) => candidate.id === occurrence.habitId);
-      return habit ? [{ kind: 'habit' as const, id: occurrence.id, title: habit.title }] : [];
-    });
-    return [...tasks, ...habits];
-  }, [questData]);
 
   const days = Array.from({ length: RECENT_DAYS }, (_, index) => addDays(today, -index));
-  const parsedMinutes = parseMinutes(minutes);
 
   const submit = (allowOverlap: boolean) =>
     run(async () => {
       const result = await createManualSession(db, systemClock, newId, {
         date,
         time,
-        durationMin: parsedMinutes ?? Number.NaN,
+        durationMin: minutes,
         categoryId,
-        taskId: quest?.kind === 'task' ? quest.id : null,
-        habitOccurrenceId: quest?.kind === 'habit' ? quest.id : null,
+        // A session is tied to a category only.
+        taskId: null,
+        habitOccurrenceId: null,
         allowOverlap,
       });
       if (result.ok) {
-        router.back();
+        goBackOr(router, '/sessions' as Href);
       } else if (result.error === 'overlap') {
         setConfirmOverlap(true);
       } else {
@@ -86,7 +73,7 @@ export default function NewSessionScreen() {
 
   return (
     <KeyboardAvoidingView style={styles.flex} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
-      <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
+      <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled" keyboardDismissMode="on-drag">
         <Panel alpha={panelAlpha.solid} style={styles.panel}>
           <Text style={styles.title} accessibilityRole="header">
             {en.stats.form.newTitle}
@@ -101,7 +88,6 @@ export default function NewSessionScreen() {
                 selected={day === date}
                 onPress={() => {
                   setDayChoice(day);
-                  setQuest(null);
                   setError(null);
                 }}
               />
@@ -109,47 +95,33 @@ export default function NewSessionScreen() {
           </View>
 
           <Text style={styles.label}>{en.stats.form.startTime}</Text>
-          <TextInput
-            value={time}
-            onChangeText={(text) => {
-              setTime(text);
+          <TimeField
+            value={parseTimeOfDay(time)}
+            onChange={(minute) => {
+              if (minute === null) return;
+              setTime(formatMinuteOfDay(minute));
               setError(null);
             }}
-            style={styles.input}
-            placeholder="09:30"
-            placeholderTextColor={colors.textFaint}
-            maxLength={5}
-            accessibilityLabel={en.stats.form.startTime}
+            label={en.stats.form.startTime}
           />
 
           <Text style={styles.label}>{en.stats.form.duration}</Text>
-          <TextInput
+          <NumberStepper
             value={minutes}
-            onChangeText={(text) => {
-              setMinutes(text);
+            onChange={(next) => {
+              setMinutes(next);
               setError(null);
             }}
-            style={styles.input}
-            keyboardType="number-pad"
-            maxLength={4}
-            accessibilityLabel={en.stats.form.duration}
+            min={1}
+            max={PRODUCT.stats.manualMaxMin}
+            step={PRODUCT.timer.customStepMin}
+            label={en.stats.form.duration}
+            format={(min) => formatDuration(min * 60)}
+            presets={PRODUCT.timer.focusPresetsMin}
           />
 
           <Text style={styles.label}>{en.stats.form.category}</Text>
           {categories ? <CategoryPicker categories={categories} value={categoryId} onChange={setCategoryId} /> : null}
-
-          <Text style={styles.label}>{en.stats.form.quest}</Text>
-          <View style={styles.wrap}>
-            <Chip label={en.stats.form.noQuest} selected={quest === null} onPress={() => setQuest(null)} />
-            {questChoices.map((choice) => (
-              <Chip
-                key={`${choice.kind}:${choice.id}`}
-                label={choice.title}
-                selected={quest?.kind === choice.kind && quest.id === choice.id}
-                onPress={() => setQuest({ kind: choice.kind, id: choice.id })}
-              />
-            ))}
-          </View>
 
           {error ? (
             <Text style={styles.error} accessibilityRole="alert">
@@ -157,27 +129,27 @@ export default function NewSessionScreen() {
             </Text>
           ) : null}
         </Panel>
-        <Button label={en.stats.form.save} onPress={() => submit(false)} loading={busy} />
-        <Button label={en.common.cancel} variant="ghost" onPress={() => router.back()} />
+        <HolographicGameButton fullWidth tone="active" label={en.stats.form.save} onPress={() => submit(false)} loading={busy} accessibilityLabel={en.stats.form.save} />
+        <Button label={en.common.cancel} variant="ghost" onPress={() => goBackOr(router, '/sessions' as Href)} />
       </ScrollView>
 
-      <ConfirmDialog
+      <SessionFocusModal
         visible={confirmOverlap}
+        onClose={() => setConfirmOverlap(false)}
+        badgeIcon="calendar-alert"
         title={en.stats.form.overlapTitle}
-        body={en.stats.form.overlapBody}
-        onRequestClose={() => setConfirmOverlap(false)}
-        actions={
-          <>
-            <Button
-              label={en.stats.form.overlapConfirm}
-              onPress={() => {
-                setConfirmOverlap(false);
-                void submit(true);
-              }}
-            />
-            <Button label={en.common.cancel} variant="ghost" onPress={() => setConfirmOverlap(false)} />
-          </>
-        }
+        subtitle={en.stats.form.overlapBody}
+        actions={[
+          {
+            label: en.stats.form.overlapConfirm,
+            variant: 'primary',
+            onPress: () => {
+              setConfirmOverlap(false);
+              void submit(true);
+            },
+          },
+          { label: en.common.cancel, variant: 'ghost', onPress: () => setConfirmOverlap(false) },
+        ]}
       />
     </KeyboardAvoidingView>
   );
@@ -191,13 +163,4 @@ const styles = StyleSheet.create({
   label: { ...type.label, color: colors.textMuted },
   wrap: { flexDirection: 'row', flexWrap: 'wrap', gap: space.sm },
   error: { ...type.label, color: colors.danger },
-  input: {
-    ...type.body,
-    color: colors.text,
-    borderWidth: 1,
-    borderColor: colors.border,
-    borderRadius: 6,
-    padding: space.md,
-    minHeight: 44,
-  },
 });

@@ -7,7 +7,9 @@ import type { HistogramBar } from '../../domain/stats';
 import { isoWeekday } from '../../domain/time/localDate';
 import type { LocalDate } from '../../domain/types';
 import { en, formatDayLong, formatDuration, formatDurationCompact } from '../../i18n/en';
-import { colors, type } from '../theme/tokens';
+import { withAlpha } from '../theme/color';
+import { useTheme } from '../theme/ThemeProvider';
+import { type } from '../theme/tokens';
 
 const PLOT_HEIGHT = 150;
 const Y_LABEL_WIDTH = 36;
@@ -21,7 +23,8 @@ const MONTH_LABEL_WIDTH = 24;
 /** Axis step (minutes) and number of sections so that the top of the axis is just above the tallest bar. */
 function axisOf(maxMin: number): { step: number; sections: number } {
   const step = maxMin <= MIN_PER_HOUR ? 30 : maxMin <= 4 * MIN_PER_HOUR ? MIN_PER_HOUR : 2 * MIN_PER_HOUR;
-  return { step, sections: Math.max(1, Math.ceil(maxMin / step)) };
+  // floor + 1, not ceil: a bar that lands exactly on a step keeps room above it for its value label.
+  return { step, sections: Math.max(1, Math.floor(maxMin / step) + 1) };
 }
 
 function a11yOf(bar: HistogramBar): string {
@@ -34,10 +37,11 @@ function a11yOf(bar: HistogramBar): string {
 
 /** Score under the weekday (week view): only for days that have a goal and are not in the future. */
 function ScoreText({ bar }: { bar: HistogramBar }) {
+  const { colors: theme } = useTheme();
   if (bar.focusSec === null || (bar.goalMin === null && !bar.rest)) return <Text style={styles.score}> </Text>;
-  if (bar.rest) return <Text style={[styles.score, styles.scoreRest]}>{en.home.calendar.rest}</Text>;
+  if (bar.rest) return <Text style={[styles.score, { color: theme.textFaint, fontWeight: '400' }]}>{en.home.calendar.rest}</Text>;
   const score = dayScore(bar.focusSec, bar.goalMin ?? 0);
-  return <Text style={[styles.score, { color: colors.score[scoreBucket(score)] }]}>{scoreDisplay(score)}</Text>;
+  return <Text style={[styles.score, { color: theme.score[scoreBucket(score)] }]}>{scoreDisplay(score)}</Text>;
 }
 
 interface Props {
@@ -50,6 +54,7 @@ interface Props {
  * brighter outlined bar for today, weekday + score below in the week view. Future days stay empty.
  */
 export function BarChart({ bars, today }: Props) {
+  const { colors: theme } = useTheme();
   const [width, setWidth] = useState(0);
   const compact = bars.length > WEEK_LENGTH;
 
@@ -70,22 +75,26 @@ export function BarChart({ bars, today }: Props) {
     const showMonthLabel = dayNumber === 1 || dayNumber % MONTH_LABEL_STEP === 0;
     return {
       value: (bar.focusSec ?? 0) / SEC_PER_MIN,
-      frontColor: isToday ? colors.barBright : colors.bar,
-      gradientColor: isToday ? colors.cyan : colors.barBright,
-      barStyle: isToday ? { borderWidth: 1, borderColor: colors.cyan } : undefined,
+      frontColor: isToday ? theme.barBright : theme.bar,
+      gradientColor: isToday ? theme.figure : theme.barBright,
+      barStyle: isToday ? { borderWidth: 1, borderColor: theme.figure } : undefined,
       topLabelComponent:
-        !compact && bar.focusSec ? () => <Text style={styles.value}>{formatDurationCompact(bar.focusSec ?? 0)}</Text> : undefined,
+        !compact && bar.focusSec
+          ? () => <Text style={[styles.value, { color: theme.text }]}>{formatDurationCompact(bar.focusSec ?? 0)}</Text>
+          : undefined,
       labelComponent: () =>
         compact ? (
           // Wider than a 9 px bar, centered on it, so two-digit days never wrap.
           <View style={[styles.monthLabel, { marginHorizontal: (barWidth - MONTH_LABEL_WIDTH) / 2 }]}>
-            <Text style={styles.axis} numberOfLines={1}>
+            <Text style={[styles.axis, { color: theme.textMuted }]} numberOfLines={1}>
               {showMonthLabel ? dayNumber : ''}
             </Text>
           </View>
         ) : (
           <View style={styles.labelBox}>
-            <Text style={[styles.axis, isToday && styles.axisToday]}>{weekday.slice(0, 1)}</Text>
+            <Text style={[styles.axis, { color: theme.textMuted }, isToday && { color: theme.figure, fontWeight: '700' }]}>
+              {weekday.slice(0, 1)}
+            </Text>
             <ScoreText bar={bar} />
           </View>
         ),
@@ -113,11 +122,11 @@ export function BarChart({ bars, today }: Props) {
           maxValue={sections * step}
           yAxisLabelTexts={yLabels}
           yAxisLabelWidth={Y_LABEL_WIDTH}
-          yAxisTextStyle={styles.yText}
+          yAxisTextStyle={[styles.yText, { color: theme.textMuted }]}
           yAxisThickness={0}
           xAxisThickness={1}
-          xAxisColor={colors.cellBorder}
-          rulesColor="rgba(120,170,255,0.14)"
+          xAxisColor={theme.cellBorder}
+          rulesColor={withAlpha(theme.actionBright, 0.14)}
           rulesType="solid"
           showGradient
           barBorderTopLeftRadius={5}
@@ -133,12 +142,10 @@ export function BarChart({ bars, today }: Props) {
 }
 
 const styles = StyleSheet.create({
-  yText: { ...type.caption, fontSize: 11, color: colors.textMuted },
-  value: { ...type.caption, fontSize: 10, color: colors.text, marginBottom: 2 },
-  axis: { ...type.caption, fontSize: 11, color: colors.textMuted, textAlign: 'center' },
-  axisToday: { color: colors.cyan, fontWeight: '700' },
+  yText: { ...type.caption, fontSize: 11 },
+  value: { ...type.caption, fontSize: 10, marginBottom: 2 },
+  axis: { ...type.caption, fontSize: 11, textAlign: 'center' },
   labelBox: { alignItems: 'center', gap: 1, minWidth: 28 },
   monthLabel: { width: MONTH_LABEL_WIDTH, alignItems: 'center' },
   score: { fontSize: 10, lineHeight: 12, fontWeight: '600', fontVariant: ['tabular-nums'] },
-  scoreRest: { color: colors.textFaint, fontWeight: '400' },
 });

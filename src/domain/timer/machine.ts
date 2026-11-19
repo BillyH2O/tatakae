@@ -82,11 +82,22 @@ export function deadline(
   pauses: readonly PauseSpan[],
 ): EpochMs | null {
   if (session.mode !== 'countdown' || session.plannedSec === null) return null;
-  const closedMs = pauses.reduce(
+  return session.startedAt + session.plannedSec * MS_PER_SEC + closedPausesMs(pauses);
+}
+
+function closedPausesMs(pauses: readonly PauseSpan[]): number {
+  return pauses.reduce(
     (sum, pause) => (pause.endedAt === null ? sum : sum + Math.max(0, pause.endedAt - pause.startedAt)),
     0,
   );
-  return session.startedAt + session.plannedSec * MS_PER_SEC + closedMs;
+}
+
+/**
+ * While the session runs, its displayed seconds (elapsed and remaining) change at this instant
+ * plus a whole number of seconds: the phase to tick a 1 s display on.
+ */
+export function secondsAnchor(session: Pick<TimerSession, 'startedAt'>, pauses: readonly PauseSpan[]): EpochMs {
+  return session.startedAt + closedPausesMs(pauses);
 }
 
 export type ReconcileAction =

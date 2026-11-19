@@ -1,3 +1,4 @@
+import { PRODUCT } from '../../config/product';
 import type { RadarAxisResult } from '../../domain/radar';
 import { en } from '../../i18n/en';
 
@@ -13,7 +14,9 @@ export function radarSampleText(axis: RadarAxisResult): string {
   const { detail } = axis;
   switch (detail.axis) {
     case 'strength':
-      return axis.status === 'ok' ? form.strengthSample(detail.rated) : form.strengthMissing(detail.rated, detail.required);
+      return axis.status === 'ok' && axis.value !== null
+        ? form.strengthSample(detail.rated, axis.value / PRODUCT.radar.ratingScale)
+        : form.strengthMissing(detail.rated, detail.required);
     case 'endurance':
       if (axis.status !== 'ok') return form.enduranceMissing;
       return `${form.enduranceSample(detail.focusMin, detail.goalMin)}${axis.inProgress ? ` · ${form.inProgress}` : ''}`;

@@ -44,3 +44,9 @@ export function dayCellState(date: LocalDate, today: LocalDate, goal: DayGoal, f
   const score = dayScore(focusSec, goal.minutes);
   return date === today ? { kind: 'today', score } : { kind: 'past', score };
 }
+
+/** Share of the daily focus goal, 0..1. Null on a future day, a rest day, or a day with no goal. */
+export function productivityRatio(state: DayCellState): number | null {
+  if (state.kind !== 'today' && state.kind !== 'past') return null;
+  return state.score / MAX_SCORE;
+}

@@ -1,7 +1,9 @@
 import type { ReactNode } from 'react';
 import { type StyleProp, StyleSheet, View, type ViewStyle } from 'react-native';
 
-import { border, colors, glow, panel, panelAlpha, radius, space } from '../theme/tokens';
+import { withAlpha } from '../theme/color';
+import { useTheme } from '../theme/ThemeProvider';
+import { border, panelAlpha, radius, space } from '../theme/tokens';
 
 interface Props {
   children: ReactNode;
@@ -13,9 +15,20 @@ interface Props {
 
 /** The only container: a rounded, softly glowing card, or a flat cell inside one. */
 export function Panel({ children, alpha = panelAlpha.home, variant = 'card', style }: Props) {
+  const { colors } = useTheme();
   return (
     <View
-      style={[variant === 'card' ? styles.card : styles.cell, variant === 'card' && { backgroundColor: panel(alpha) }, style]}
+      style={[
+        variant === 'card' ? styles.card : styles.cell,
+        variant === 'card'
+          ? {
+              backgroundColor: withAlpha(colors.nightRaised, alpha),
+              borderColor: colors.border,
+              boxShadow: `0 0 14px ${withAlpha(colors.borderStrong, 0.28)}`,
+            }
+          : { borderColor: colors.cellBorder, backgroundColor: colors.cell },
+        style,
+      ]}
     >
       {children}
     </View>
@@ -25,15 +38,11 @@ export function Panel({ children, alpha = panelAlpha.home, variant = 'card', sty
 const styles = StyleSheet.create({
   card: {
     borderWidth: border.thin,
-    borderColor: colors.border,
     borderRadius: radius.lg,
     padding: space.md,
-    boxShadow: glow,
   },
   cell: {
     borderWidth: border.thin,
-    borderColor: colors.cellBorder,
-    backgroundColor: colors.cell,
     borderRadius: radius.md,
     padding: space.md,
   },

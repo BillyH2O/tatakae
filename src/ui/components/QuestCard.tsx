@@ -1,61 +1,228 @@
-import MaterialCommunityIcons from '@expo/vector-icons/MaterialCommunityIcons';
 import type { ReactNode } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 
-import { border, colors, radius, space, type } from '../theme/tokens';
+import { questUnitProgress } from '../../domain/quests';
+import { mixHex } from '../theme/color';
+import { useTheme } from '../theme/ThemeProvider';
+import {
+  questCard,
+  questCardCheckUsesQuestColor,
+  questCardFlatShell,
+  questCardTone,
+  questPhase,
+  type QuestCardColorMode,
+} from '../theme/tokens';
+import { QuestCardGlow, type QuestGlowEffect } from './QuestCardGlow';
+import { QuestIconGlyph, type QuestIconEffect, type QuestIconTone } from './QuestIconGlyph';
+import { QuestCardFlat, QuestCardOrnate } from './QuestCardOrnate';
+import { QuestCheck, QuestIcon, QuestProgress } from './QuestJournalParts';
 
-interface Props {
+export type { QuestCardColorMode, QuestGlowEffect, QuestIconEffect, QuestIconTone };
+
+const WHITE_GLYPH = '#FFFFFF';
+
+export interface QuestCardProps {
   title: string;
-  subtitle?: string;
-  /** Opens the quest (icon and text area only, so `right` can hold its own buttons). */
+  /** Hex color already chosen for this quest. */
+  color: string;
+  icon: string;
+  done: number;
+  total: number;
   onPress?: () => void;
-  /** Right column (start button, duration…). */
-  right?: ReactNode;
-  /** Replaces the document icon (a habit shows its own badge). */
-  leading?: ReactNode;
+  onLongPress?: () => void;
+  onToggle?: () => void;
+  openLabel: string;
+  toggleLabel: string;
+  meter?: string;
+  /**
+   * `full` — quest color on shell, icon glow, bar, and check.
+   * `parts` — theme shell; quest color on icon, bar, and check.
+   * `icon` — theme shell, bar, and check; quest color on the icon only.
+   * `neutral` — theme only (no quest category color).
+   */
+  colorMode?: QuestCardColorMode;
+  /** `glow` chrome only: which light animation runs. */
+  glowEffect?: QuestGlowEffect;
+  /** `glow` chrome only: animation once the quest is done (defaults to `glowEffect`). */
+  glowEffectDone?: QuestGlowEffect;
+  /** `glow` chrome only: more of the quest color in the card background. */
+  glowTint?: boolean;
+  /** `glow` chrome only: motion of the glyph itself. */
+  iconEffect?: QuestIconEffect;
+  /** `glow` chrome only: glyph in the quest color, or white with the animation bringing the color. */
+  iconTone?: QuestIconTone;
+  /**
+   * `ornate` — legacy full neon frame; ignores `colorMode` on the outer border.
+   * `glow` — breathing corner light while open, light spread over the card once finished.
+   */
+  chrome?: 'accent' | 'ornate' | 'glow';
+  /** Custom glyph in the icon tile (journal mood faces). `icon` is ignored when set. */
+  renderGlyph?: (color: string, size: number) => ReactNode;
+  /**
+   * Entry layout (journal days): replaces the counter and progress bar with this content,
+   * keeps a plain shell without the accent wash, and tints the icon tile with `color`.
+   */
+  description?: ReactNode;
+  /** `glow` chrome only: frosted-glass surface over a blur of what sits behind. */
+  frost?: boolean;
+  /** Habit to quit (addiction): marks the icon with a "forbidden" badge. */
+  quit?: boolean;
 }
 
-/** A quest shown on its own: document icon, title and category, as on the mission and focus mockups. */
-export function QuestCard({ title, subtitle, onPress, right, leading }: Props) {
-  return (
-    <View style={styles.card}>
+/** Compact quest card for the journal list. */
+export function QuestCard({
+  title,
+  color,
+  icon,
+  done,
+  total,
+  onPress,
+  onLongPress,
+  onToggle,
+  openLabel,
+  toggleLabel,
+  meter,
+  colorMode = 'parts',
+  glowEffect = 'orbit',
+  glowEffectDone,
+  glowTint = false,
+  iconEffect = 'none',
+  iconTone = 'habit',
+  chrome = 'accent',
+  renderGlyph,
+  description,
+  frost,
+  quit = false,
+}: QuestCardProps) {
+  const { colors: theme } = useTheme();
+  const progress = questUnitProgress(done, total);
+  const phase = questPhase(progress.done, progress.total);
+  const ornate = questCardTone(color, phase, theme);
+  const shell = questCardFlatShell(color, phase, description ? 'neutral' : colorMode, theme);
+  const checkColor = questCardCheckUsesQuestColor(colorMode) ? color : theme.action;
+  const titleColor = chrome === 'ornate' ? ornate.title : theme.text;
+  const useFlatParts = chrome !== 'ornate';
+  const glow = chrome === 'glow';
+  const whiteIcon = glow && iconTone === 'white';
+  // The light that colors a white glyph is the quest color (theme accent when quest colors are off).
+  const glyphLight = colorMode === 'neutral' ? theme.action : color;
+  const glowGlyph =
+    glow && (iconEffect !== 'none' || whiteIcon)
+      ? (glyph: string, size: number) => (
+          <QuestIconGlyph
+            icon={icon}
+            base={whiteIcon ? WHITE_GLYPH : glyph}
+            light={whiteIcon ? glyphLight : mixHex(glyph, WHITE_GLYPH, 0.55)}
+            effect={iconEffect}
+            size={size}
+          />
+        )
+      : undefined;
+
+  const body = (
+    <View style={styles.body}>
       <Pressable
         onPress={onPress}
-        disabled={!onPress}
-        style={({ pressed }) => [styles.body, pressed && styles.pressed]}
+        onLongPress={onLongPress}
+        disabled={!onPress && !onLongPress}
+        style={({ pressed }) => [styles.main, pressed && styles.pressed]}
         accessibilityRole={onPress ? 'button' : undefined}
+        accessibilityLabel={openLabel}
       >
-        {leading ?? <MaterialCommunityIcons name="file-document-outline" size={34} color={colors.actionBright} />}
-        <View style={styles.main}>
-          <Text style={styles.title} numberOfLines={2}>
+        <QuestIcon
+          icon={icon}
+          color={color}
+          // Glow cards keep the open-quest tile until the quest is done.
+          phase={glow && phase !== 'done' ? 'idle' : phase}
+          flat={useFlatParts}
+          colorMode={colorMode}
+          glowWhenIdle={glow && !whiteIcon}
+          renderGlyph={renderGlyph ?? glowGlyph}
+          tileFill={description && !glow ? mixHex(theme.nightRaised, color, 0.2) : undefined}
+          quit={quit}
+        />
+        <View style={styles.copy}>
+          <Text style={[styles.title, { color: titleColor }]} numberOfLines={1}>
             {title}
           </Text>
-          {subtitle ? (
-            <Text style={styles.subtitle} numberOfLines={1}>
-              {subtitle}
-            </Text>
-          ) : null}
+          {description ?? (
+            <>
+              <Text style={[styles.counter, { color: chrome === 'ornate' ? ornate.counter : shell.counter }]}>
+                {meter ?? `${progress.done}/${progress.total}`}
+              </Text>
+              <QuestProgress ratio={progress.ratio} color={color} flat={useFlatParts} colorMode={colorMode} />
+            </>
+          )}
         </View>
       </Pressable>
-      {right}
+      {onToggle ? (
+        <QuestCheck color={checkColor} phase={phase} label={toggleLabel} onPress={onToggle} />
+      ) : null}
+    </View>
+  );
+
+  return (
+    <View style={[styles.wrap, chrome === 'glow' && styles.glowWrap]}>
+      {chrome === 'ornate' ? (
+        <QuestCardOrnate tone={ornate}>{body}</QuestCardOrnate>
+      ) : chrome === 'glow' ? (
+        <QuestCardGlow color={checkColor} paint={theme} done={phase === 'done'} effect={phase === 'done' ? (glowEffectDone ?? glowEffect) : glowEffect} tinted={glowTint} frost={frost}>
+          {body}
+        </QuestCardGlow>
+      ) : (
+        <QuestCardFlat paint={theme} surface={shell.surface} surfaceWash={shell.surfaceWash}>
+          {body}
+        </QuestCardFlat>
+      )}
     </View>
   );
 }
 
 const styles = StyleSheet.create({
-  card: {
+  wrap: {
+    paddingHorizontal: questCard.shared.glowPad,
+    paddingVertical: questCard.shared.glowPad,
+    overflow: 'hidden',
+  },
+  /** Lets the finished-quest halo fade out naturally instead of being cut at the padding. */
+  glowWrap: { overflow: 'visible' },
+  body: {
+    flex: 1,
     flexDirection: 'row',
     alignItems: 'center',
-    gap: space.md,
-    padding: space.md,
-    borderWidth: border.thin,
-    borderColor: colors.border,
-    backgroundColor: colors.cell,
-    borderRadius: radius.md,
+    gap: questCard.shared.gap,
+    paddingLeft: questCard.shared.padLeft,
+    paddingRight: questCard.shared.padRight,
+    paddingVertical: questCard.shared.padY,
   },
-  body: { flex: 1, minWidth: 0, flexDirection: 'row', alignItems: 'center', gap: space.md },
-  pressed: { opacity: 0.7 },
-  main: { flex: 1, minWidth: 0, gap: 2 },
-  title: { ...type.h2, fontWeight: '700', color: colors.text },
-  subtitle: { ...type.label, fontWeight: '400', color: colors.actionBright },
+  main: {
+    flex: 1,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: questCard.shared.gap,
+    minWidth: 0,
+  },
+  pressed: { opacity: questCard.shared.pressOpacity },
+  copy: {
+    flex: 1,
+    minWidth: 0,
+    paddingRight: questCard.shared.rewardGutter,
+  },
+  title: {
+    fontFamily: questCard.shared.titleFamily,
+    fontSize: questCard.shared.titleSize,
+    lineHeight: questCard.shared.titleLine,
+    fontWeight: questCard.shared.titleWeight,
+    color: questCard.shared.title,
+  },
+  counter: {
+    marginTop: questCard.shared.titleToCounter,
+    marginBottom: questCard.shared.counterToBar,
+    fontFamily: questCard.shared.counterFamily,
+    fontSize: questCard.shared.counterSize,
+    lineHeight: questCard.shared.counterLine,
+    fontWeight: questCard.shared.counterWeight,
+    color: questCard.shared.counter,
+    fontVariant: ['lining-nums', 'tabular-nums'],
+  },
 });

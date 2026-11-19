@@ -1,122 +1,133 @@
-import MaterialCommunityIcons from '@expo/vector-icons/MaterialCommunityIcons';
-import { type Href, useRouter } from 'expo-router';
+import { type Href, useLocalSearchParams, useRouter } from 'expo-router';
 import { type ReactNode, useCallback, useEffect, useMemo, useState } from 'react';
-import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { ScrollView, StyleSheet, Text, View } from 'react-native';
+
+import { APP_STATE_KEYS } from '../../config/appStateKeys';
 
 import { listCategories } from '../../db/repositories';
-import { listOccurrencesBetween } from '../../db/repositories/habits';
 import type { SqlDb } from '../../db/SqlDb';
-import { habitWeekProgress, weekdaysFromMask, type HabitSchedule } from '../../domain/habits';
-import { questsForDate, type QuestRow as QuestRowModel } from '../../domain/quests';
-import { weekRange } from '../../domain/totals';
-import type { Habit } from '../../domain/types';
+import {
+  isQuestComplete,
+  questCategoryId,
+  questLookFor,
+  questMatchesCategoryFilter,
+  questsForDate,
+  type QuestCategoryFilter,
+  type QuestRow as QuestRowModel,
+} from '../../domain/quests';
+import { productivityRatio } from '../../domain/scores';
+import type { LocalDate } from '../../domain/types';
 import { useDb } from '../../hooks/useDb';
+import { useCampaignBoard } from '../../hooks/useCampaigns';
+import { useDayCells } from '../../hooks/useHome';
 import { useQuery } from '../../hooks/useQuery';
 import { useToday } from '../../hooks/useToday';
-import { en } from '../../i18n/en';
+import { en, formatDayShort } from '../../i18n/en';
 import { systemClock } from '../../services/clock';
+import { playCheckHaptic } from '../../services/feedback';
 import { newId } from '../../services/ids';
 import {
   clearPriorityMissionIfInvalid,
   ensureOccurrenceHorizon,
-  loadQuestContext,
+  loadQuestRangeContext,
   setPriorityMission,
   toggleOccurrenceComplete,
   toggleTaskComplete,
 } from '../../services/questService';
-import { getTimerSettings } from '../../services/settingsService';
-import { Button } from '../../ui/components/Button';
+import { CampaignEventSection } from '../../ui/campaigns/CampaignEventSection';
 import { EmptyState } from '../../ui/components/EmptyState';
-import { FilterChips } from '../../ui/components/FilterChips';
-import { HabitBadge } from '../../ui/components/HabitBadge';
-import { Panel } from '../../ui/components/Panel';
-import { QuestCard } from '../../ui/components/QuestCard';
-import { QuestGroup, QuestRow } from '../../ui/components/QuestRow';
-import { SegmentedControl } from '../../ui/components/SegmentedControl';
+import { FeatureScreenHeader, HeaderActionRow, HeaderChip } from '../../ui/components/FeatureScreenHeader';
+import { QuestCategorySelector } from '../../ui/components/QuestCategorySelector';
+import { QuestKindFilterBar } from '../../ui/components/QuestKindFilter';
+import type { QuestKindFilter } from '../../ui/components/QuestKindSelector';
+import { QuestJournalRow } from '../../ui/components/QuestJournalRow';
+import { QuestWeekCalendar, questCalendarWeeks } from '../../ui/components/QuestWeekCalendar';
 import { TabScene } from '../../ui/components/TabScene';
-import { border, colors, panelAlpha, space, type } from '../../ui/theme/tokens';
-
-type QuestTab = 'today' | 'all';
-/** Daily quests (habits) versus ephemeral ones (one-off tasks). */
-type KindFilter = 'all' | 'habits' | 'tasks';
-
-const KIND_OPTIONS = [
-  { value: 'all', label: en.quests.filter.all },
-  { value: 'habits', label: en.quests.filter.habits },
-  { value: 'tasks', label: en.quests.filter.tasks },
-] as const;
+import { skillCardWallpaper, storedImageSource } from '../../ui/theme/themeArt';
+import { questCard, questUi, rpgFont, space } from '../../ui/theme/tokens';
+import { QUEST_BANNER_STYLE, useBannerStyle } from '../../ui/why/bannerStyle';
 
 const rowKey = (row: QuestRowModel) => (row.kind === 'task' ? row.task.id : row.occurrence.id);
+const rowTitle = (row: QuestRowModel) => (row.kind === 'task' ? row.task.title : row.habit.title);
+/** The quest's own background image, else the wallpaper picked from its id. */
+const questBannerImage = (row: QuestRowModel) => {
+  const quest = row.kind === 'task' ? row.task : row.habit;
+  return storedImageSource(quest.image ?? null) ?? skillCardWallpaper(quest.id);
+};
 
-function habitDays(habit: Habit): string {
-  const days = weekdaysFromMask(habit.weekdaysMask);
-  if (days.length === 7) return en.quests.everyDay;
-  return days.map((day) => en.weekdays.short[day - 1] ?? '').join(' · ');
+function kindFilterFromParam(value: string | undefined): QuestKindFilter | null {
+  return value === 'habits' || value === 'tasks' || value === 'event' ? value : null;
 }
 
 export default function QuestsScreen() {
   const db = useDb();
   const router = useRouter();
   const today = useToday();
-  const [tab, setTab] = useState<QuestTab>('today');
-  const [kindFilter, setKindFilter] = useState<KindFilter>('all');
-  const showTasks = kindFilter !== 'habits';
-  const showHabits = kindFilter !== 'tasks';
+  const [selected, setSelected] = useState<LocalDate>(today);
+  const span = useMemo(() => questCalendarWeeks(today), [today]);
+  // The kind filter lives in the URL (`?kind=`): creating a quest comes back with its kind, and the
+  // filter bar writes it there too, so the list and the link never disagree.
+  const { kind: kindParam } = useLocalSearchParams<{ kind?: string }>();
+  const kindFilter: QuestKindFilter = kindFilterFromParam(kindParam) ?? 'habits';
+  const chooseKind = (next: QuestKindFilter) => router.setParams({ kind: next });
+  const [categoryFilter, setCategoryFilter] = useState<QuestCategoryFilter>({
+    kind: 'all',
+  });
+  const [cardLook, setCardLook] = useBannerStyle(APP_STATE_KEYS.questBannerStyle, QUEST_BANNER_STYLE);
+  const cardMode = cardLook.view === 'cards';
+  // The category rail stays folded away until asked for: the page reads lighter.
+  const [showCategories, setShowCategories] = useState(false);
+
+  // List button: plain rows <-> medium wallpaper cards; tapping it again goes back to the list.
+  const toggleCardView = () =>
+    setCardLook({ ...cardLook, view: cardMode ? 'list' : 'cards', height: 'regular' });
 
   useEffect(() => {
-    void ensureOccurrenceHorizon(db, systemClock, newId).then(() =>
-      clearPriorityMissionIfInvalid(db, systemClock),
-    );
+    void ensureOccurrenceHorizon(db, systemClock, newId).then(() => clearPriorityMissionIfInvalid(db, systemClock));
   }, [db]);
 
-  const fetchToday = useCallback(
-    async (conn: SqlDb) => {
-      const ctx = await loadQuestContext(conn, today);
-      const week = weekRange(today);
-      const weekOccurrences = await listOccurrencesBetween(conn, week.from, week.to);
-      return { ...ctx, weekOccurrences, today };
-    },
-    [today],
+  const fetchRange = useCallback(
+    (conn: SqlDb) => loadQuestRangeContext(conn, span.from, span.to),
+    [span.from, span.to],
   );
-
-  const { data } = useQuery(['quests', 'profile'], fetchToday);
+  const { data } = useQuery(['quests'], fetchRange);
   const categories = useQuery(['categories'], listCategories).data;
-  const focusMin = useQuery(['settings'], getTimerSettings).data?.defaultFocusMin;
+  const campaignBoard = useCampaignBoard().data;
+  const categoryFilterActive: QuestCategoryFilter =
+    categoryFilter.kind === 'category' &&
+    categories !== undefined &&
+    !categories.some((category) => category.id === categoryFilter.id)
+      ? { kind: 'all' }
+      : categoryFilter;
+  const hasCategories = categories?.some((category) => category.archivedAt === null) ?? false;
 
   const view = useMemo(() => {
     if (!data) return null;
-    return questsForDate(data.today, data.today, data.tasks, data.habits, data.occurrences, data.mission);
-  }, [data]);
+    return questsForDate(selected, today, data.tasks, data.habits, data.occurrences, data.mission);
+  }, [data, selected, today]);
 
-  const allOpenTasks = useMemo(() => data?.tasks.filter((task) => task.status === 'open') ?? [], [data]);
-  const activeHabits = useMemo(() => data?.habits.filter((habit) => habit.status === 'active') ?? [], [data]);
-
-  const schedule = (habit: Habit): HabitSchedule => ({
-    weekdaysMask: habit.weekdaysMask,
-    startLocalDate: habit.startLocalDate,
-    archivedLocalDate: habit.archivedLocalDate,
-    status: habit.status,
-  });
+  const cells = useDayCells(span.from, span.to, today);
+  const ratios = useMemo(() => {
+    const map = new Map<LocalDate, number | null>();
+    for (const cell of cells ?? []) map.set(cell.date, productivityRatio(cell.state));
+    return map;
+  }, [cells]);
 
   const categoryName = (categoryId: string | null) =>
     categories?.find((category) => category.id === categoryId)?.name ?? en.focus.prepare.uncategorized;
 
-  const start = (row: QuestRowModel) =>
-    router.push(
-      (row.kind === 'task'
-        ? `/focus?taskId=${encodeURIComponent(row.task.id)}`
-        : `/focus?occurrenceId=${encodeURIComponent(row.occurrence.id)}`) as Href,
-    );
   const open = (row: QuestRowModel) =>
     router.push(
       row.kind === 'task'
         ? { pathname: '/quest/task/[id]', params: { id: row.task.id } }
         : { pathname: '/quest/habit/[id]', params: { id: row.habit.id } },
     );
-  const toggle = (row: QuestRowModel) =>
-    row.kind === 'task'
-      ? toggleTaskComplete(db, systemClock, row.task.id, today)
+  const toggle = (row: QuestRowModel) => {
+    if (!isQuestComplete(row)) playCheckHaptic();
+    return row.kind === 'task'
+      ? toggleTaskComplete(db, systemClock, row.task.id, selected)
       : toggleOccurrenceComplete(db, systemClock, row.occurrence.id);
+  };
   const makeMission = (row: QuestRowModel) =>
     void setPriorityMission(
       db,
@@ -124,202 +135,243 @@ export default function QuestsScreen() {
       row.kind === 'task' ? { kind: 'task', id: row.task.id } : { kind: 'habit', id: row.habit.id },
     );
 
-  const info = (row: QuestRowModel): { text?: string; tone?: 'warning' } => {
-    if (row.kind === 'task') return row.overdue ? { text: en.quests.overdue, tone: 'warning' } : {};
-    if (!data) return {};
-    const progress = habitWeekProgress(
-      schedule(row.habit),
-      data.weekOccurrences.filter((occurrence) => occurrence.habitId === row.habit.id),
-      today,
+  const matchesKind = (row: QuestRowModel) => (kindFilter === 'habits' ? row.kind === 'habit' : row.kind === 'task');
+  const matchesFilters = (row: QuestRowModel) =>
+    matchesKind(row) && questMatchesCategoryFilter(row, categoryFilterActive);
+  const missionRow = view?.mission && matchesKind(view.mission) ? view.mission : null;
+  const mission = missionRow && matchesFilters(missionRow) ? missionRow : null;
+  const sideRows = view
+    ? [...view.active, ...view.completed].filter(
+        (row) => matchesFilters(row) && (!missionRow || rowKey(row) !== rowKey(missionRow)),
+      )
+    : [];
+  const kindCount = view ? [...view.active, ...view.completed].filter(matchesKind).length : 0;
+
+  const renderRow = (row: QuestRowModel) => {
+    const title = rowTitle(row);
+    const categoryId = questCategoryId(row);
+    const tracking = row.kind === 'task' ? row.task.tracking : row.habit.tracking;
+    const progress = row.kind === 'task' ? row.task.progress : row.occurrence.progress;
+    const complete = row.kind === 'task' ? row.task.status === 'done' : row.occurrence.status === 'done';
+    const look = questLookFor(row, categories?.find((category) => category.id === categoryId) ?? null);
+    return (
+      <QuestJournalRow
+        key={rowKey(row)}
+        title={title}
+        color={look.color}
+        icon={look.icon}
+        tracking={tracking}
+        progress={progress}
+        complete={complete}
+        category={categoryName(categoryId)}
+        colorMode="full"
+        glowEffect="pulsar"
+        glowEffectDone="travel"
+        iconTone="white"
+        quit={row.kind === 'habit' && row.habit.polarity === 'quit'}
+        onOpen={() => open(row)}
+        onLongPress={row.kind === 'habit' ? () => makeMission(row) : undefined}
+        onToggle={tracking.method === 'duration' ? undefined : () => void toggle(row)}
+        banner={cardMode ? { look: cardLook, image: questBannerImage(row) } : undefined}
+      />
     );
-    return { text: en.quests.weekProgress(progress.done, progress.planned) };
   };
 
-  const renderRows = (rows: QuestRowModel[]) =>
-    rows.map((row, index) => {
-      const extra = info(row);
-      return (
-        <QuestRow
-          key={rowKey(row)}
-          row={row}
-          info={extra.text}
-          infoTone={extra.tone}
-          separated={index > 0}
-          onToggleComplete={() => toggle(row)}
-          onStart={() => start(row)}
-          onOpen={() => open(row)}
-          onLongPress={() => makeMission(row)}
-        />
-      );
-    });
-
-  const missionKey = view?.mission ? rowKey(view.mission) : null;
-  const todayRows = view ? [...view.active, ...view.completed].filter((row) => rowKey(row) !== missionKey) : [];
-  const todayTasks = todayRows.filter((row) => row.kind === 'task');
-  const todayHabits = todayRows.filter((row) => row.kind === 'habit');
-  const mission = view?.mission ?? null;
-  const missionVisible =
-    mission !== null && (kindFilter === 'all' || (kindFilter === 'habits') === (mission.kind === 'habit'));
+  // "Event" filter: the admin's campaigns, kept apart from the player's own habits and tasks.
+  const eventMode = kindFilter === 'event';
+  const empty = sideRows.length === 0 && !mission;
+  const emptyBecauseCategory = empty && categoryFilterActive.kind !== 'all' && kindCount > 0;
+  const openNewQuest = () =>
+    router.push({
+      pathname: '/quest/new',
+      params: {
+        kind: kindFilter === 'tasks' ? 'task' : 'habit',
+        ...(categoryFilterActive.kind === 'category' ? { categoryId: categoryFilterActive.id } : {}),
+      },
+    } as Href);
 
   return (
     <TabScene>
-      <ScrollView contentContainerStyle={styles.content}>
-        <Panel alpha={panelAlpha.quests} style={styles.card}>
-          <Text style={styles.title} accessibilityRole="header">
-            {en.quests.title}
-          </Text>
-          <SegmentedControl
-            options={[
-              { value: 'today', label: en.quests.today },
-              { value: 'all', label: en.quests.all },
-            ]}
-            value={tab}
-            onChange={setTab}
-          />
-          <FilterChips
-            options={KIND_OPTIONS}
-            value={kindFilter}
-            onChange={setKindFilter}
-            accessibilityLabel={en.quests.filter.a11y}
-          />
+      <View style={styles.screen}>
+        <ScrollView style={styles.scroll} contentContainerStyle={styles.content}>
+          <View style={styles.fullWidth}>
+            <FeatureScreenHeader
+              title={en.quests.title}
+              showBack
+              trailing={
+                // Event shows the admin's campaigns: styling and "add a quest" belong to the player's own quests.
+                eventMode ? undefined : (
+                  <HeaderActionRow>
+                    <HeaderChip
+                      icon="format-list-bulleted"
+                      badge={cardMode}
+                      accessibilityLabel={cardMode ? en.quests.showAsList : en.quests.showAsCards}
+                      onPress={toggleCardView}
+                    />
+                    <HeaderChip
+                      icon="plus"
+                      accent
+                      label={kindFilter === 'tasks' ? en.quests.addTodo : en.quests.addQuest}
+                      accessibilityLabel={kindFilter === 'tasks' ? en.quests.addTodo : en.quests.addQuest}
+                      onPress={openNewQuest}
+                    />
+                  </HeaderActionRow>
+                )
+              }
+            />
+          </View>
 
-          {tab === 'today' && view ? (
-            todayRows.length === 0 && !mission ? (
-              <EmptyState
-                message={en.quests.emptyToday}
-                actionLabel={en.quests.addQuest}
-                onAction={() => router.push('/quest/new' as Href)}
+          <View style={styles.fullWidth}>
+            <QuestWeekCalendar
+              weeks={span.weeks}
+              today={today}
+              selected={selected}
+              ratios={ratios}
+              tone="palette"
+              onSelect={setSelected}
+            />
+          </View>
+
+          <View style={styles.kindSlot}>
+            <QuestKindFilterBar
+              value={kindFilter}
+              onChange={chooseKind}
+              eventPending={campaignBoard?.todayPending ?? false}
+            />
+          </View>
+          {/* Campaign quests have no category: the toggle and the rail leave the page on "Event". */}
+          {hasCategories && !eventMode ? (
+            <HeaderChip
+              icon="filter-variant"
+              badge={categoryFilterActive.kind !== 'all'}
+              accessibilityLabel={en.quests.filter.categoriesToggleA11y(showCategories)}
+              onPress={() => setShowCategories((open) => !open)}
+            />
+          ) : null}
+          {categories && showCategories && !eventMode ? (
+            <View style={styles.categorySlot}>
+              <QuestCategorySelector
+                categories={categories}
+                value={categoryFilterActive}
+                onChange={setCategoryFilter}
               />
-            ) : (
-              <>
-                {kindFilter === 'all' || missionVisible ? (
-                <Section title={en.quests.priorityMission}>
-                  {mission && missionVisible ? (
-                    <QuestCard
-                        leading={
-                          mission.kind === 'habit' ? (
-                            <HabitBadge icon={mission.habit.icon} color={mission.habit.color} size={40} />
-                          ) : undefined
-                        }
-                        onPress={() => open(mission)}
-                        title={mission.kind === 'task' ? mission.task.title : mission.habit.title}
-                        subtitle={categoryName(mission.kind === 'task' ? mission.task.categoryId : mission.habit.categoryId)}
-                        right={
-                          <Pressable
-                            onPress={() => start(mission)}
-                            hitSlop={8}
-                            style={styles.missionStart}
-                            accessibilityRole="button"
-                            accessibilityLabel={en.quests.start}
-                          >
-                            <MaterialCommunityIcons name="play-circle-outline" size={34} color={colors.actionBright} />
-                            {focusMin ? <Text style={styles.missionMin}>{en.onboarding.minutes(focusMin)}</Text> : null}
-                          </Pressable>
-                        }
-                      />
-                  ) : (
-                    <Text style={styles.hint}>{en.quests.missionHint}</Text>
-                  )}
-                </Section>
-                ) : null}
-
-                {showTasks ? (
-                  <Section title={en.quests.tasks}>
-                    {todayTasks.length > 0 ? (
-                      <QuestGroup>{renderRows(todayTasks)}</QuestGroup>
-                    ) : (
-                      <Text style={styles.hint}>{en.quests.noTasks}</Text>
-                    )}
-                  </Section>
-                ) : null}
-
-                {showHabits ? (
-                  <Section title={en.quests.habits}>
-                    {todayHabits.length > 0 ? (
-                      <QuestGroup>{renderRows(todayHabits)}</QuestGroup>
-                    ) : (
-                      <Text style={styles.hint}>{en.quests.noHabits}</Text>
-                    )}
-                  </Section>
-                ) : null}
-              </>
-            )
+            </View>
           ) : null}
 
-          {tab === 'all' ? (
-            <>
-              {showTasks ? (
-                <Section title={en.quests.tasks}>
-                  {allOpenTasks.length > 0 ? (
-                    <QuestGroup>
-                      {renderRows(allOpenTasks.map((task) => ({ kind: 'task', task, overdue: false })))}
-                    </QuestGroup>
-                  ) : (
-                    <Text style={styles.hint}>{en.quests.noTasks}</Text>
-                  )}
-                </Section>
-              ) : null}
-              {showHabits ? (
-                <Section title={en.quests.habits}>
-                  {activeHabits.length > 0 ? (
-                    <QuestGroup>
-                      {activeHabits.map((habit, index) => (
-                        <Pressable
-                          key={habit.id}
-                          onPress={() => router.push({ pathname: '/quest/habit/[id]', params: { id: habit.id } })}
-                          style={({ pressed }) => [styles.habitRow, index > 0 && styles.separated, pressed && styles.pressed]}
-                          accessibilityRole="button"
-                          accessibilityLabel={habit.title}
-                        >
-                          <HabitBadge icon={habit.icon} color={habit.color} size={28} />
-                          <Text style={styles.habitTitle} numberOfLines={1}>
-                            {habit.title}
-                          </Text>
-                          <Text style={styles.habitDays} numberOfLines={1}>
-                            {habitDays(habit)}
-                          </Text>
-                          <MaterialCommunityIcons name="chevron-right" size={22} color={colors.textMuted} />
-                        </Pressable>
-                      ))}
-                    </QuestGroup>
-                  ) : (
-                    <Text style={styles.hint}>{en.quests.noHabits}</Text>
-                  )}
-                </Section>
-              ) : null}
-            </>
-          ) : null}
-
-          <Button label={en.quests.addQuest} icon="plus" large onPress={() => router.push('/quest/new' as Href)} />
-        </Panel>
-      </ScrollView>
+          {eventMode ? (
+            <View style={styles.fullWidth}>
+              <CampaignEventSection inset={CARD_EDGE_INSET} />
+            </View>
+          ) : view ? (
+            <View style={styles.fullWidth}>
+              {empty ? (
+                <EmptyState
+                  actionLabel={kindCount === 0 ? en.quests.createQuest : undefined}
+                  onAction={kindCount === 0 ? openNewQuest : undefined}
+                  message={
+                    emptyBecauseCategory
+                      ? en.quests.filter.emptyCategory
+                      : kindFilter === 'habits'
+                        ? selected === today
+                          ? en.quests.noHabits
+                          : en.quests.noHabitsOn(formatDayShort(selected))
+                        : selected === today
+                          ? en.quests.noTasks
+                          : en.quests.noTasksOn(formatDayShort(selected))
+                  }
+                />
+              ) : (
+                <>
+                  {mission ? <Section title={en.quests.mainQuest}>{renderRow(mission)}</Section> : null}
+                  {sideRows.length > 0 ? <Section>{sideRows.map((row) => renderRow(row))}</Section> : null}
+                  {!mission && kindFilter === 'habits' ? <Text style={styles.hint}>{en.quests.missionHint}</Text> : null}
+                </>
+              )}
+            </View>
+          ) : (
+            <QuestListSkeleton />
+          )}
+        </ScrollView>
+      </View>
     </TabScene>
   );
 }
 
-function Section({ title, children }: { title: string; children: ReactNode }) {
+/** Stand-in rows while the day's quests load, so the list area is never a blank gap. */
+function QuestListSkeleton() {
   return (
-    <View style={styles.section}>
-      <Text style={styles.sectionTitle} accessibilityRole="header">
-        {title}
-      </Text>
-      {children}
+    <View style={[styles.fullWidth, styles.list]} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
+      {[0, 1, 2].map((index) => (
+        <View key={index} style={styles.skeletonRow} />
+      ))}
     </View>
   );
 }
 
+function Section({ title, children }: { title?: string; children: ReactNode }) {
+  return (
+    <View style={styles.section}>
+      {title ? (
+        <Text style={styles.sectionTitle} accessibilityRole="header">
+          {title}
+        </Text>
+      ) : null}
+      <View style={styles.list}>{children}</View>
+    </View>
+  );
+}
+
+const CARD_EDGE_INSET = questCard.shared.glowPad;
+
 const styles = StyleSheet.create({
-  content: { paddingHorizontal: space.md, paddingVertical: space.sm },
-  card: { gap: space.lg },
-  title: { ...type.title, color: colors.text },
+  screen: { flex: 1 },
+  scroll: { flex: 1 },
+  content: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    alignItems: 'center',
+    columnGap: space.sm,
+    rowGap: space.lg,
+    paddingHorizontal: space.md,
+    paddingTop: space.sm,
+    paddingBottom: space.xl,
+    flexGrow: 1,
+  },
+  fullWidth: { width: '100%' },
+  kindSlot: {
+    flexGrow: 1,
+    flexShrink: 1,
+    flexBasis: 0,
+    minWidth: 0,
+    height: questUi.filterRowHeight,
+    marginHorizontal: CARD_EDGE_INSET,
+  },
+  /** Category chip rail on its own full-width row under the kind filter. */
+  categorySlot: {
+    width: '100%',
+    flexDirection: 'row',
+    paddingHorizontal: CARD_EDGE_INSET,
+  },
   section: { gap: space.sm },
-  sectionTitle: { ...type.h2, fontWeight: '700', color: colors.text },
-  hint: { ...type.label, fontWeight: '400', color: colors.textMuted },
-  missionStart: { alignItems: 'center', gap: 2 },
-  missionMin: { ...type.caption, color: colors.textMuted },
-  habitRow: { flexDirection: 'row', alignItems: 'center', gap: space.md, minHeight: 52, paddingHorizontal: space.md },
-  separated: { borderTopWidth: border.thin, borderTopColor: colors.cellBorder },
-  pressed: { backgroundColor: 'rgba(47,123,255,0.08)' },
-  habitTitle: { ...type.body, color: colors.text, flex: 1 },
-  habitDays: { ...type.label, fontWeight: '400', color: colors.textMuted },
+  list: { gap: questCard.shared.listGap },
+  skeletonRow: {
+    minHeight: questCard.shared.minHeight,
+    borderRadius: questCard.shared.radius,
+    backgroundColor: questCard.shared.tileSurface,
+    opacity: 0.6,
+  },
+  sectionTitle: {
+    marginHorizontal: CARD_EDGE_INSET,
+    fontSize: questUi.font.section,
+    lineHeight: questUi.font.section + 5,
+    fontWeight: '600',
+    color: questUi.color.text,
+    fontFamily: rpgFont.hudMedium,
+  },
+  hint: {
+    marginHorizontal: CARD_EDGE_INSET,
+    fontSize: questUi.font.rowMeta,
+    color: questUi.color.textSecondary,
+    fontFamily: rpgFont.hud,
+  },
 });

@@ -34,3 +34,17 @@ export async function updateProfile(
     now,
   ]);
 }
+
+export async function updateProfileWhy(
+  db: SqlDb,
+  patch: { whySlogan: string; whyDetail: string },
+  now: number,
+): Promise<void> {
+  const current = await getProfile(db);
+  if (!current) throw new Error('No profile to update');
+  await db.run('UPDATE profile SET why_slogan = ?, why_detail = ?, updated_at = ? WHERE id = 1', [
+    patch.whySlogan.trim(),
+    patch.whyDetail.trim(),
+    now,
+  ]);
+}

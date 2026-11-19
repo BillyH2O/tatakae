@@ -1,4 +1,6 @@
+import { PRODUCT } from '../config/product';
 import { resolveHabitStyle } from '../domain/habitStyle';
+import { resolveTracking } from '../domain/tracking';
 import type {
   Category,
   DailyGoalVersion,
@@ -20,6 +22,8 @@ export interface ProfileRow {
   display_name: string;
   avatar_uri: string | null;
   start_local_date: string;
+  why_slogan: string;
+  why_detail: string;
   created_at: number;
   updated_at: number;
 }
@@ -58,6 +62,8 @@ export const toProfile = (row: ProfileRow): Profile => ({
   displayName: row.display_name,
   avatarUri: row.avatar_uri,
   startLocalDate: row.start_local_date as LocalDate,
+  whySlogan: row.why_slogan,
+  whyDetail: row.why_detail,
   createdAt: row.created_at,
   updatedAt: row.updated_at,
 });
@@ -95,12 +101,19 @@ export const toXpTransaction = (row: XpRow): XpTransaction => ({
 export interface TaskRow {
   id: string;
   title: string;
+  color: string;
+  icon: string;
+  image: string | null;
   category_id: string | null;
   due_date: string | null;
   priority: number;
   status: string;
   completed_at: number | null;
   completed_local_date: string | null;
+  progress: number;
+  tracking_method: string;
+  tracking_target: number;
+  tracking_unit: string;
   created_at: number;
   updated_at: number;
 }
@@ -110,12 +123,18 @@ export interface HabitRow {
   title: string;
   color: string;
   icon: string;
+  image: string | null;
   category_id: string | null;
   weekdays_mask: number;
   reminder_time: string | null;
   status: string;
+  /** Absent on rows read before migration 027. */
+  polarity?: string | null;
   start_local_date: string;
   archived_local_date: string | null;
+  tracking_method: string;
+  tracking_target: number;
+  tracking_unit: string;
   created_at: number;
   updated_at: number;
 }
@@ -126,6 +145,7 @@ export interface OccurrenceRow {
   local_date: string;
   status: string;
   completed_at: number | null;
+  progress: number;
   created_at: number;
   updated_at: number;
 }
@@ -133,12 +153,18 @@ export interface OccurrenceRow {
 export const toTask = (row: TaskRow): Task => ({
   id: row.id,
   title: row.title,
+  ...resolveHabitStyle(row),
+  // A to-do always shows the same check icon, whatever an older version stored.
+  icon: PRODUCT.quests.todoIcon,
+  image: row.image ?? null,
   categoryId: row.category_id,
   dueDate: row.due_date as LocalDate | null,
   priority: row.priority as TaskPriority,
   status: row.status as Task['status'],
   completedAt: row.completed_at,
   completedLocalDate: row.completed_local_date as LocalDate | null,
+  progress: row.progress,
+  tracking: resolveTracking({ method: row.tracking_method, target: row.tracking_target, unit: row.tracking_unit }),
   createdAt: row.created_at,
   updatedAt: row.updated_at,
 });
@@ -147,12 +173,15 @@ export const toHabit = (row: HabitRow): Habit => ({
   id: row.id,
   title: row.title,
   ...resolveHabitStyle(row),
+  image: row.image ?? null,
   categoryId: row.category_id,
   weekdaysMask: row.weekdays_mask,
   reminderTime: row.reminder_time,
   status: row.status as Habit['status'],
+  polarity: row.polarity === 'quit' ? 'quit' : 'build',
   startLocalDate: row.start_local_date as LocalDate,
   archivedLocalDate: row.archived_local_date as LocalDate | null,
+  tracking: resolveTracking({ method: row.tracking_method, target: row.tracking_target, unit: row.tracking_unit }),
   createdAt: row.created_at,
   updatedAt: row.updated_at,
 });
@@ -163,6 +192,7 @@ export const toOccurrence = (row: OccurrenceRow): HabitOccurrence => ({
   localDate: row.local_date as LocalDate,
   status: row.status as HabitOccurrence['status'],
   completedAt: row.completed_at,
+  progress: row.progress,
   createdAt: row.created_at,
   updatedAt: row.updated_at,
 });

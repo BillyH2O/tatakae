@@ -10,7 +10,17 @@
     "backgroundColor": "#050B1A",
     "ios": {
       "supportsTablet": false,
-      "bundleIdentifier": "com.billyh2o.tatakae"
+      "bundleIdentifier": "com.billyh2o.tatakae",
+      "appleTeamId": "G8PX5XUBWZ",
+      "entitlements": {
+        "com.apple.developer.family-controls": true,
+        "com.apple.security.application-groups": [
+          "group.com.billyh2o.tatakae.blocker"
+        ]
+      },
+      "infoPlist": {
+        "ITSAppUsesNonExemptEncryption": false
+      }
     },
     "android": {
       "package": "com.billyh2o.tatakae",
@@ -21,7 +31,12 @@
         "monochromeImage": "./assets/android-icon-monochrome.png"
       },
       "predictiveBackGestureEnabled": false,
-      "permissions": ["android.permission.SCHEDULE_EXACT_ALARM"]
+      "permissions": [
+        "android.permission.SCHEDULE_EXACT_ALARM",
+        "android.permission.MODIFY_AUDIO_SETTINGS",
+        "android.permission.FOREGROUND_SERVICE",
+        "android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK"
+      ]
     },
     "web": {
       "bundler": "metro",
@@ -48,10 +63,94 @@
           "resizeMode": "contain",
           "backgroundColor": "#050B1A"
         }
-      ]
+      ],
+      "expo-font",
+      "expo-video",
+      [
+        "expo-audio",
+        {
+          "microphonePermission": false,
+          "recordAudioAndroid": false
+        }
+      ],
+      "@bacons/apple-targets",
+      [
+        "expo-image-picker",
+        {
+          "cameraPermission": false,
+          "microphonePermission": false
+        }
+      ],
+      "expo-secure-store",
+      "@react-native-community/datetimepicker",
+      "@sentry/react-native",
+      "expo-localization"
     ],
     "experiments": {
       "typedRoutes": true
-    }
+    },
+    "extra": {
+      "router": {
+        "headers": {
+          "Cross-Origin-Embedder-Policy": "credentialless",
+          "Cross-Origin-Opener-Policy": "same-origin"
+        },
+        "asyncRoutes": {
+          "web": true
+        }
+      },
+      "eas": {
+        "projectId": "20752ef2-a83b-45f3-aa28-e02dce0f7707",
+        "build": {
+          "experimental": {
+            "ios": {
+              "appExtensions": [
+                {
+                  "bundleIdentifier": "com.billyh2o.tatakae.shieldconfig",
+                  "targetName": "TatakaeShieldConfig",
+                  "entitlements": {
+                    "com.apple.developer.family-controls": true,
+                    "com.apple.security.application-groups": [
+                      "group.com.billyh2o.tatakae.blocker"
+                    ]
+                  }
+                },
+                {
+                  "bundleIdentifier": "com.billyh2o.tatakae.shieldaction",
+                  "targetName": "TatakaeShieldAction",
+                  "entitlements": {
+                    "com.apple.developer.family-controls": true,
+                    "com.apple.security.application-groups": [
+                      "group.com.billyh2o.tatakae.blocker"
+                    ]
+                  }
+                },
+                {
+                  "bundleIdentifier": "com.billyh2o.tatakae.activitymonitor",
+                  "targetName": "TatakaeActivityMonitor",
+                  "entitlements": {
+                    "com.apple.developer.family-controls": true,
+                    "com.apple.security.application-groups": [
+                      "group.com.billyh2o.tatakae.blocker"
+                    ]
+                  }
+                },
+                {
+                  "bundleIdentifier": "com.billyh2o.tatakae.activityreport",
+                  "targetName": "TatakaeActivityReport",
+                  "entitlements": {
+                    "com.apple.developer.family-controls": true,
+                    "com.apple.security.application-groups": [
+                      "group.com.billyh2o.tatakae.blocker"
+                    ]
+                  }
+                }
+              ]
+            }
+          }
+        }
+      }
+    },
+    "owner": "billys-team"
   }
 }

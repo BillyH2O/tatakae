@@ -6,10 +6,15 @@ import {
   type GoalContext,
   hasAnyFocus,
   parsePeriod,
+  parseStatsChart,
+  parseStatsMode,
   periodKpis,
   periodRange,
+  previousPeriodRange,
+  relativePeriod,
   sessionBadges,
   shiftAnchor,
+  shiftSelected,
   weekGoalProgress,
   weeksOfPeriod,
 } from '../stats';
@@ -34,10 +39,36 @@ const goals: GoalContext = {
   weeklyGoals: [{ effectiveFrom: d('2026-08-01'), goalMin: 660 }],
 };
 
+describe('parseStatsMode', () => {
+  it('defaults to summary and accepts the three modes', () => {
+    expect(parseStatsMode(undefined)).toBe('summary');
+    expect(parseStatsMode('nope')).toBe('summary');
+    expect(parseStatsMode('pomodoro')).toBe('pomodoro');
+    expect(parseStatsMode('habits')).toBe('habits');
+  });
+
+  it('defaults the pomodoro chart to the histogram', () => {
+    expect(parseStatsChart(undefined)).toBe('histogram');
+    expect(parseStatsChart('grid')).toBe('grid');
+    expect(parseStatsChart('other')).toBe('histogram');
+  });
+});
+
 describe('periods', () => {
-  it('week is Monday → Sunday, month is the calendar month', () => {
+  it('day is the selected date, week is Monday → Sunday, month is the calendar month', () => {
+    expect(periodRange('day', TODAY)).toEqual({ period: 'day', from: TODAY, to: TODAY });
     expect(periodRange('week', TODAY)).toEqual({ period: 'week', from: d('2026-10-19'), to: d('2026-10-25') });
     expect(periodRange('month', TODAY)).toEqual({ period: 'month', from: d('2026-10-01'), to: d('2026-10-31') });
+  });
+
+  it('previousPeriodRange steps back one day, week, or month', () => {
+    const week = periodRange('week', TODAY);
+    expect(previousPeriodRange(week)).toEqual({ period: 'week', from: d('2026-10-12'), to: d('2026-10-18') });
+    expect(previousPeriodRange(periodRange('day', TODAY))).toEqual({
+      period: 'day',
+      from: d('2026-10-21'),
+      to: d('2026-10-21'),
+    });
   });
 
   it('navigates by ±1 period, across months and years', () => {
@@ -46,10 +77,18 @@ describe('periods', () => {
     expect(periodRange('week', d('2026-10-26')).to).toBe(d('2026-11-01')); // ISO week spanning two months
     expect(shiftAnchor('month', TODAY, -1)).toBe(d('2026-09-30'));
     expect(shiftAnchor('month', d('2026-12-15'), 1)).toBe(d('2027-01-01'));
+    expect(shiftSelected('day', TODAY, -1, TODAY)).toBe(d('2026-10-21'));
+    expect(shiftSelected('day', d('2026-10-21'), 1, TODAY)).toBe(TODAY);
+    expect(shiftSelected('week', TODAY, 1, TODAY)).toBe(d('2026-10-29'));
+    expect(shiftSelected('week', d('2026-10-29'), -1, TODAY)).toBe(TODAY);
+    expect(shiftSelected('month', TODAY, 1, TODAY)).toBe(d('2026-11-01'));
+    expect(shiftSelected('month', d('2026-11-01'), -1, TODAY)).toBe(TODAY);
+    expect(shiftSelected('month', d('2026-12-15'), 1, TODAY)).toBe(d('2027-01-01'));
     expect(periodRange('month', d('2024-02-10')).to).toBe(d('2024-02-29'));
   });
 
   it('parsePeriod defaults to week', () => {
+    expect(parsePeriod('day')).toBe('day');
     expect(parsePeriod('month')).toBe('month');
     expect(parsePeriod('week')).toBe('week');
     expect(parsePeriod(undefined)).toBe('week');
@@ -180,5 +219,19 @@ describe('sessionBadges', () => {
     expect(sessionBadges({ ...base, isCorrected: true })).toEqual(['corrected']);
     expect(sessionBadges({ ...base, mode: 'stopwatch' })).toEqual(['stopwatch']);
     expect(sessionBadges({ ...base, status: 'stopped', isCorrected: true })).toEqual(['corrected', 'stoppedEarly']);
+  });
+});
+
+describe('relativePeriod', () => {
+  it('names the current and the previous period, else null', () => {
+    expect(relativePeriod('day', TODAY, TODAY)).toBe(0);
+    expect(relativePeriod('day', d('2026-10-21'), TODAY)).toBe(-1);
+    expect(relativePeriod('day', d('2026-10-20'), TODAY)).toBeNull();
+    expect(relativePeriod('week', d('2026-10-19'), TODAY)).toBe(0);
+    expect(relativePeriod('week', d('2026-10-18'), TODAY)).toBe(-1);
+    expect(relativePeriod('week', d('2026-10-11'), TODAY)).toBeNull();
+    expect(relativePeriod('month', d('2026-10-01'), TODAY)).toBe(0);
+    expect(relativePeriod('month', d('2026-09-30'), TODAY)).toBe(-1);
+    expect(relativePeriod('month', d('2026-08-31'), TODAY)).toBeNull();
   });
 });

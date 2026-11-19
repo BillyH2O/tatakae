@@ -37,6 +37,15 @@ export function sumFocusRange(byDay: FocusByDay, from: LocalDate, to: LocalDate)
   return total;
 }
 
+/**
+ * Percent change of focus between two equal-length periods. `null` when the prior period had no
+ * focus but the current one does (no meaningful baseline).
+ */
+export function focusPeriodChangePercent(currentSec: number, previousSec: number): number | null {
+  if (previousSec <= 0) return currentSec <= 0 ? 0 : null;
+  return Math.floor(((currentSec - previousSec) / previousSec) * 100);
+}
+
 /** Week (Monday → Sunday) containing `date`. */
 export function weekRange(date: LocalDate): { from: LocalDate; to: LocalDate } {
   const from = weekStart(date);

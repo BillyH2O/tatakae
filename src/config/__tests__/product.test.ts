@@ -4,7 +4,7 @@ describe('PRODUCT assumptions', () => {
   it('encodes the provisional rules of the spec', () => {
     expect(PRODUCT.xp.perFullMinute).toBe(1);
     expect(PRODUCT.xp.questCompletionBonus).toBe(0);
-    expect(PRODUCT.timer.defaultFocusMin).toBe(25);
+    expect(PRODUCT.timer.defaultFocusMin).toBe(30);
     expect(PRODUCT.timer.defaultBreakMin).toBe(5);
     expect(PRODUCT.radar.windowDays).toBe(14);
     expect(PRODUCT.radar.forceMinRatings).toBe(3);

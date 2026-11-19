@@ -1,6 +1,6 @@
 /**
  * Single source of truth for every product assumption of Tatakae.
- * Anything marked "HYPOTHÈSE PRODUIT" is a provisional rule that can be changed here
+ * Anything marked "HYPOTHÃˆSE PRODUIT" is a provisional rule that can be changed here
  * without touching business logic. No product number may live anywhere else.
  */
 export const PRODUCT = {
@@ -9,41 +9,82 @@ export const PRODUCT = {
     firstIsoWeekday: 1,
   },
   goals: {
-    // HYPOTHÈSE PRODUIT — modifiable : objectifs proposés à l'onboarding (minutes par jour ISO, 'rest' = repos prévu).
+    // HYPOTHÃˆSE PRODUIT â€” modifiable : objectifs proposÃ©s Ã  l'onboarding (minutes par jour ISO, 'rest' = repos prÃ©vu).
     defaultDailyMin: { 1: 120, 2: 120, 3: 120, 4: 120, 5: 120, 6: 60, 7: 'rest' },
-    // HYPOTHÈSE PRODUIT — modifiable : l'objectif hebdomadaire par défaut est la somme des objectifs quotidiens.
+    // HYPOTHÃˆSE PRODUIT â€” modifiable : l'objectif hebdomadaire par dÃ©faut est la somme des objectifs quotidiens.
     defaultWeekly: 'sumOfDaily',
+    // HYPOTHÈSE PRODUIT — modifiable : sélecteurs − / + des objectifs (pas, bornes, valeur proposée).
+    dailyStepMin: 15,
+    dailyMaxMin: 16 * 60,
+    dailyStepDefaultMin: 60,
+    weeklyStepMin: 60,
+    weeklyMaxMin: 100 * 60,
   },
   timer: {
-    // HYPOTHÈSE PRODUIT — modifiable : durée de focus par défaut (25 min) et préréglages.
-    defaultFocusMin: 25,
-    focusPresetsMin: [15, 25, 45, 60],
+    // HYPOTHÃˆSE PRODUIT â€” modifiable : durÃ©e de focus par dÃ©faut (25 min) et prÃ©rÃ©glages.
+    defaultFocusMin: 30,
+    focusPresetsMin: [15, 30, 60],
     minFocusMin: 5,
     maxFocusMin: 180,
     customStepMin: 5,
-    // HYPOTHÈSE PRODUIT — modifiable : garder l'écran allumé pendant une session (désactivé par défaut).
+    // HYPOTHÃˆSE PRODUIT â€” modifiable : garder l'Ã©cran allumÃ© pendant une session (dÃ©sactivÃ© par dÃ©faut).
     keepScreenOnDefault: false,
     // Optional felt-focus rating scale shown on the session summary (1..N).
     ratingMax: 5,
-    // HYPOTHÈSE PRODUIT — modifiable : pause courte par défaut (5 min) et préréglages.
+    // HYPOTHÃˆSE PRODUIT â€” modifiable : pause courte par dÃ©faut (5 min) et prÃ©rÃ©glages.
     defaultBreakMin: 5,
     breakPresetsMin: [3, 5, 10, 15],
-    // HYPOTHÈSE PRODUIT — modifiable : en dessous de cette durée, une session ne peut qu'être abandonnée.
+    // HYPOTHÃˆSE PRODUIT â€” modifiable : en dessous de cette durÃ©e, une session ne peut qu'Ãªtre abandonnÃ©e.
     minCountedSec: 60,
     heartbeatSec: 30,
-    // HYPOTHÈSE PRODUIT — modifiable : seuils au-delà desquels un chronomètre libre demande confirmation.
+    // HYPOTHÃˆSE PRODUIT â€” modifiable : seuils au-delÃ  desquels un chronomÃ¨tre libre demande confirmation.
     stopwatchGapConfirmMin: 10,
     stopwatchMaxPlausibleMin: 240,
     stopReasons: ['interrupted', 'tired', 'quest_done', 'other'],
   },
+  pomodoro: {
+    // HYPOTHÈSE PRODUIT — modifiable : cycle Pomodoro classique (25 min de focus, 5 min de pause,
+    // 15 min de pause longue toutes les 4 sessions) et bornes des réglages du cycle.
+    focusMin: 25,
+    shortBreakMin: 5,
+    longBreakMin: 15,
+    rounds: 4,
+    minRounds: 2,
+    maxRounds: 8,
+    minBreakMin: 1,
+    maxShortBreakMin: 30,
+    maxLongBreakMin: 60,
+    breakStepMin: 1,
+    longBreakStepMin: 5,
+  },
+  environments: {
+    // HYPOTHÈSE PRODUIT — modifiable : deux fonds de session seulement.
+    // « time_rift » est le décor abstrait dessiné dans le thème actif ; « custom » est la photo choisie par l'utilisateur.
+    defaultMapId: 'time_rift',
+    maps: [{ id: 'time_rift' }, { id: 'custom' }],
+  },
+  ambiences: {
+    // HYPOTHÈSE PRODUIT — modifiable : volume par défaut (0 = muet, 1 = max).
+    defaultVolume: 0.1,
+    // HYPOTHÈSE PRODUIT — modifiable : boucles nature (fichiers dans assets/song/ambiant, voir ambienceArt.ts).
+    tracks: [
+      { id: 'forest_wind', icon: 'pine-tree' },
+      { id: 'river_stream', icon: 'water' },
+      { id: 'birds_singing', icon: 'bird' },
+      { id: 'frogs_and_birds', icon: 'duck' },
+      { id: 'countryside', icon: 'barn' },
+      { id: 'underwater', icon: 'fish' },
+      { id: 'wind_storm', icon: 'weather-windy' },
+    ],
+  },
   score: {
-    // HYPOTHÈSE PRODUIT — modifiable : seuils de couleur du score quotidien (0–39, 40–79, 80–99, 100).
+    // HYPOTHÃˆSE PRODUIT â€” modifiable : seuils de couleur du score quotidien (0â€“39, 40â€“79, 80â€“99, 100).
     buckets: { low: 40, mid: 80, good: 100 },
     display: 'floor',
   },
   radar: {
     windowDays: 14,
-    // HYPOTHÈSE PRODUIT — modifiable : nombre minimal de sessions notées avant d'afficher « Force ».
+    // HYPOTHÃˆSE PRODUIT â€” modifiable : nombre minimal de sessions notÃ©es avant d'afficher Â« Force Â».
     forceMinRatings: 3,
     mentalMinClosed: 1,
     enduranceMinGoalDays: 1,
@@ -51,25 +92,271 @@ export const PRODUCT = {
     ratingScale: 20,
   },
   xp: {
-    ruleVersion: 'xp-v1',
-    // HYPOTHÈSE PRODUIT — modifiable : 1 XP par minute entière de focus enregistrée.
+    // xp-v2 : saisies manuelles sans XP, corrections plafonnées à l'XP du chronomètre, quêtes à récupérer.
+    ruleVersion: 'xp-v2',
+    // HYPOTHÃˆSE PRODUIT â€” modifiable : 1 XP par minute entiÃ¨re de focus enregistrÃ©e.
     perFullMinute: 1,
-    // HYPOTHÈSE PRODUIT — modifiable : aucun bonus pour cocher une quête.
+    // HYPOTHÃˆSE PRODUIT â€” modifiable : aucun bonus pour cocher une quÃªte.
     questCompletionBonus: 0,
-    manualEntriesEarnXp: true,
-    // HYPOTHÈSE PRODUIT — modifiable : seuils de niveau triangulaires, N(n) = step × (n−1) × n / 2.
+    // HYPOTHÈSE PRODUIT — modifiable : l'XP ne vient que d'activité mesurée par l'app. Une saisie
+    // manuelle ne rapporte rien, et une correction ne dépasse jamais l'XP enregistrée par le chronomètre.
+    manualEntriesEarnXp: false,
+    // HYPOTHÃˆSE PRODUIT â€” modifiable : seuils de niveau triangulaires, N(n) = step Ã— (nâˆ’1) Ã— n / 2.
     levelStepXp: 60,
+  },
+  questBoard: {
+    // HYPOTHÈSE PRODUIT — modifiable : quêtes de la semaine (lundi → dimanche). Chacune se vérifie sur
+    // des données que l'app mesure elle-même ; l'XP se récupère avant la fin de la semaine.
+    weekly: [
+      { id: 'focus_session', metric: 'focus_sessions', target: 1, xp: 20 },
+      { id: 'blocker', metric: 'blocker_sessions', target: 1, xp: 20 },
+      { id: 'habit', metric: 'habit_checks', target: 1, xp: 15 },
+      { id: 'streak', metric: 'streak_days', target: 3, xp: 30 },
+      { id: 'journal', metric: 'journal_days', target: 1, xp: 15 },
+      { id: 'why', metric: 'why_reads', target: 1, xp: 10 },
+    ],
+    // Une session de chronomètre compte à partir de 5 minutes de focus.
+    minSessionSec: 300,
+    // XP du journal du jour complété le jour même (une fois par jour).
+    journalDayXp: 10,
+    // Bornes des quêtes éphémères programmées par l'admin (le serveur applique les mêmes).
+    maxEventXp: 500,
+    maxEventTarget: 10_000,
+    maxEventTitleLength: 60,
+    maxEventDescriptionLength: 200,
+    maxEventDays: 31,
+    // Les quêtes éphémères sont relues au plus toutes les 15 minutes.
+    eventRefreshMin: 15,
+  },
+  campaigns: {
+    // HYPOTHÈSE PRODUIT — modifiable : bonus de fin si au moins 80 % des jours comptés sont réussis.
+    successRate: 0.8,
+    // Bornes des campagnes programmées par l'admin (le serveur applique les mêmes).
+    maxTitleLength: 60,
+    maxDescriptionLength: 400,
+    maxImageLength: 500,
+    maxDays: 120,
+    maxDayXp: 200,
+    maxFinishXp: 2000,
+    maxQuests: 8,
+    maxQuestTitleLength: 60,
+    maxTarget: 10_000,
+    // Les campagnes sont relues au plus toutes les 15 minutes.
+    refreshMin: 15,
+    // Valeurs proposées dans le formulaire admin.
+    defaultDays: 66,
+    defaultDayXp: 15,
+    defaultFinishXp: 300,
+    // HYPOTHÈSE PRODUIT — modifiable : les habitudes du Winter Arc (onboarding + quêtes proposées à l'admin).
+    winterArc: {
+      bedBy: '22:30',
+      upBy: '6:00',
+      maxScreenH: 2,
+      minFocusMin: 60,
+      waterL: 2,
+    },
   },
   quests: {
     todayIncludesOverdue: true,
     todayIncludesUndated: false,
     homeListMax: 3,
     occurrenceHorizonDays: 14,
+    // HYPOTHÈSE PRODUIT — modifiable : un to-do est un simple check, toujours avec cette icône.
+    todoIcon: 'checkbox-marked-circle-outline',
+    // HYPOTHÈSE PRODUIT — modifiable : cible proposée pour chaque méthode de suivi.
+    trackingDefaults: {
+      counter: 10,
+      duration: 25,
+      yes_no: 1,
+      custom: 1,
+      levels: 5,
+      checklist: 3,
+    },
+    maxTrackingTarget: 999,
+    maxTrackingUnitLength: 24,
+    /** HYPOTHÈSE PRODUIT — modifiable : paliers affichés pour la méthode Levels. */
+    maxLevelSteps: 12,
+    /** HYPOTHÈSE PRODUIT — modifiable : cases d'une liste de tâches. */
+    maxChecklistItems: 8,
+  },
+  appearance: {
+    // HYPOTHÈSE PRODUIT — modifiable : filtres du catalogue d'icônes (quêtes et catégories).
+    iconFilters: [
+      'all',
+      'study',
+      'sport',
+      'health',
+      'creative',
+      'work',
+      'home',
+      'social',
+      'nature',
+      'tech',
+      'food',
+      'travel',
+      'play',
+    ] as const,
+    iconsByFilter: {
+      study: [
+        'school',
+        'book-open-variant',
+        'pencil',
+        'translate',
+        'script-text',
+        'calculator',
+        'notebook',
+        'archive',
+        'language-python',
+        'language-javascript',
+        'language-html5',
+        'brain',
+        'lightbulb-on',
+        'clipboard-check',
+        'bookmark',
+        'newspaper-variant',
+      ],
+      sport: [
+        'run',
+        'bike',
+        'walk',
+        'swim',
+        'basketball',
+        'yoga',
+        'dumbbell',
+        'weight-lifter',
+        'hiking',
+        'kettlebell',
+        'karate',
+        'soccer',
+        'tennis',
+        'heart-pulse',
+      ],
+      health: [
+        'meditation',
+        'sleep',
+        'water',
+        'food-apple',
+        'heart-pulse',
+        'pill',
+        'toothbrush',
+        'shower',
+        'bed',
+        'cup-water',
+        'brain',
+        'yoga',
+        'white-balance-sunny',
+      ],
+      creative: [
+        'music',
+        'brush',
+        'palette',
+        'camera',
+        'video',
+        'film',
+        'theater',
+        'guitar-acoustic',
+        'headphones',
+        'microphone',
+        'draw',
+        'palette-swatch',
+        'music-note',
+      ],
+      work: [
+        'laptop',
+        'code-tags',
+        'briefcase',
+        'hammer-wrench',
+        'chart-line',
+        'calendar-check',
+        'clock-outline',
+        'target',
+        'clipboard-check',
+        'monitor',
+        'keyboard',
+        'mouse',
+        'web',
+        'database',
+        'email-outline',
+        'phone',
+        'message-text',
+      ],
+      home: ['home', 'broom', 'bed', 'shower', 'chef-hat', 'coffee', 'cart', 'cash', 'alarm', 'bell-ring'],
+      social: [
+        'account',
+        'account-group',
+        'handshake',
+        'human-greeting',
+        'hand-heart',
+        'face-man',
+        'face-woman',
+        'emoticon-happy',
+        'emoticon-cool',
+        'baby',
+        'baby-carriage',
+      ],
+      nature: ['leaf', 'flower', 'tree', 'dog', 'cat', 'weather-sunny', 'moon-waning-crescent', 'snowflake', 'fire'],
+      tech: [
+        'robot',
+        'wifi',
+        'bluetooth',
+        'battery-charging',
+        'cellphone',
+        'tablet',
+        'controller-classic',
+        'flash',
+        'monitor',
+        'keyboard',
+        'mouse',
+        'laptop',
+        'web',
+        'database',
+      ],
+      food: ['food-apple', 'coffee', 'pizza', 'chef-hat', 'cup-water'],
+      travel: ['airplane', 'car', 'train', 'ferry', 'map-marker', 'rocket'],
+      play: [
+        'gamepad-variant',
+        'puzzle',
+        'dice-multiple',
+        'cards',
+        'chess-knight',
+        'ghost',
+        'skull',
+        'crown',
+        'diamond-stone',
+        'sword',
+        'shield',
+        'star',
+        'flag-variant',
+        'lightning-bolt',
+        'repeat',
+        'shape-outline',
+      ],
+    },
+    // HYPOTHÈSE PRODUIT — modifiable : lignes visibles avant de tourner la page.
+    iconRows: 4,
+    colorRows: 2,
   },
   habits: {
-    // HYPOTH�SE PRODUIT � modifiable : palette propos�e pour la couleur d'une habitude.
-    colorPalette: ['#4C9BFF', '#7C6CFF', '#38C6D9', '#4FD18B', '#E2B144', '#F28C5B', '#E57AA8', '#FF6B6B'],
-    // HYPOTH�SE PRODUIT � modifiable : ic�nes propos�es pour une habitude (cl�s MaterialCommunityIcons).
+    // HYPOTHÈSE PRODUIT — modifiable : palette proposée pour la couleur d'une habitude.
+    colorPalette: [
+      '#4C9BFF',
+      '#7C6CFF',
+      '#38C6D9',
+      '#4FD18B',
+      '#E2B144',
+      '#F28C5B',
+      '#E57AA8',
+      '#FF6B6B',
+      '#8BDB9A',
+      '#A3B3CF',
+      '#9B59B6',
+      '#1ABC9C',
+      '#F39C12',
+      '#5DADE2',
+      '#AF7AC5',
+      '#D98880',
+    ],
+    // HYPOTHÈSE PRODUIT — modifiable : icônes proposées pour une habitude (clés MaterialCommunityIcons).
     iconChoices: [
       'repeat',
       'book-open-variant',
@@ -91,24 +378,141 @@ export const PRODUCT = {
       'coffee',
       'translate',
       'laptop',
+      'school',
+      'hammer-wrench',
+      'palette',
+      'shape-outline',
+      'target',
+      'flag-variant',
+      'star',
+      'lightning-bolt',
+      'fire',
+      'leaf',
+      'flower',
+      'gamepad-variant',
+      'headphones',
+      'camera',
+      'video',
+      'microphone',
+      'account',
+      'account-group',
+      'briefcase',
+      'calendar-check',
+      'clock-outline',
+      'map-marker',
+      'home',
+      'cart',
+      'chart-line',
+      'puzzle',
+      'rocket',
+      'swim',
+      'basketball',
+      'yoga',
+      'toothbrush',
+      'pill',
+      'dog',
+      'cat',
+      'tree',
+      'weather-sunny',
+      'moon-waning-crescent',
+      'snowflake',
+      'airplane',
+      'car',
+      'phone',
+      'message-text',
+      'script-text',
+      'calculator',
+      'clipboard-check',
+      'bookmark',
+      'heart',
+      'shield',
+      'sword',
+      'brain',
+      'weight-lifter',
+      'guitar-acoustic',
+      'theater',
+      'film',
+      'newspaper-variant',
+      'cup-water',
+      'pizza',
+      'chef-hat',
+      'shower',
+      'bed',
+      'alarm',
+      'bell-ring',
+      'email-outline',
+      'web',
+      'database',
+      'language-python',
+      'language-javascript',
+      'language-html5',
+      'robot',
+      'cash',
+      'train',
+      'ferry',
+      'soccer',
+      'tennis',
+      'hiking',
+      'kettlebell',
+      'karate',
+      'music-note',
+      'palette-swatch',
+      'draw',
+      'notebook',
+      'archive',
+      'lightbulb-on',
+      'flash',
+      'battery-charging',
+      'wifi',
+      'bluetooth',
+      'keyboard',
+      'mouse',
+      'monitor',
+      'cellphone',
+      'tablet',
+      'controller-classic',
+      'dice-multiple',
+      'cards',
+      'chess-knight',
+      'ghost',
+      'skull',
+      'crown',
+      'diamond-stone',
+      'hand-heart',
+      'handshake',
+      'human-greeting',
+      'baby-carriage',
+      'baby',
+      'face-man',
+      'face-woman',
+      'emoticon-happy',
+      'emoticon-cool',
     ],
-    // Apparence d'une habitude cr��e sans choix explicite (et des habitudes d'avant la migration 002).
+    // Apparence d'une habitude créée sans choix explicite (et des habitudes d'avant la migration 002).
     defaultColor: '#4C9BFF',
     defaultIcon: 'repeat',
     maxTitleLength: 120,
   },
   categories: {
     homeTopN: 3,
-    // HYPOTHÈSE PRODUIT — modifiable : palette for new categories (MaterialCommunityIcons keys below).
+    // HYPOTHÃˆSE PRODUIT â€” modifiable : palette for new categories (MaterialCommunityIcons keys below).
     colorPalette: [
       '#4C9BFF',
       '#7C6CFF',
       '#38C6D9',
+      '#4FD18B',
       '#E2B144',
-      '#E57AA8',
-      '#8BDB9A',
       '#F28C5B',
+      '#E57AA8',
+      '#FF6B6B',
+      '#8BDB9A',
       '#A3B3CF',
+      '#9B59B6',
+      '#1ABC9C',
+      '#F39C12',
+      '#5DADE2',
+      '#AF7AC5',
+      '#D98880',
     ],
     iconChoices: [
       'school',
@@ -119,17 +523,155 @@ export const PRODUCT = {
       'music',
       'palette',
       'heart-pulse',
+      'shape-outline',
+      'briefcase',
+      'target',
+      'star',
+      'lightning-bolt',
+      'leaf',
+      'gamepad-variant',
+      'headphones',
+      'camera',
+      'account-group',
+      'calendar-check',
+      'home',
+      'chart-line',
+      'rocket',
+      'brain',
+      'dumbbell',
+      'yoga',
+      'dog',
+      'tree',
+      'weather-sunny',
+      'airplane',
+      'car',
+      'phone',
+      'script-text',
+      'calculator',
+      'bookmark',
+      'heart',
+      'shield',
+      'sword',
+      'pizza',
+      'coffee',
+      'laptop',
+      'translate',
+      'brush',
+      'broom',
+      'repeat',
+      'meditation',
+      'water',
+      'sleep',
+      'food-apple',
+      'pencil',
+      'bike',
+      'walk',
+      'swim',
+      'basketball',
+      'film',
+      'theater',
+      'guitar-acoustic',
+      'robot',
+      'language-python',
+      'language-javascript',
+      'web',
+      'database',
+      'crown',
+      'diamond-stone',
+      'ghost',
+      'skull',
+      'hand-heart',
+      'lightbulb-on',
+      'flash',
+      'monitor',
+      'controller-classic',
+      'dice-multiple',
+      'chess-knight',
+      'train',
+      'ferry',
+      'soccer',
+      'tennis',
+      'hiking',
+      'kettlebell',
+      'karate',
+      'notebook',
+      'archive',
+      'email-outline',
+      'message-text',
+      'bell-ring',
+      'alarm',
+      'bed',
+      'shower',
+      'chef-hat',
+      'cup-water',
+      'newspaper-variant',
+      'weight-lifter',
+      'pill',
+      'toothbrush',
+      'cat',
+      'moon-waning-crescent',
+      'snowflake',
+      'flower',
+      'fire',
+      'flag-variant',
+      'cart',
+      'cash',
+      'puzzle',
+      'microphone',
+      'video',
+      'account',
+      'clock-outline',
+      'map-marker',
+      'clipboard-check',
+      'draw',
+      'palette-swatch',
+      'music-note',
+      'emoticon-happy',
+      'emoticon-cool',
+      'face-man',
+      'face-woman',
+      'baby',
+      'handshake',
+      'human-greeting',
+      'baby-carriage',
+      'keyboard',
+      'mouse',
+      'cellphone',
+      'tablet',
+      'wifi',
+      'bluetooth',
+      'battery-charging',
+      'cards',
     ],
-    // HYPOTHÈSE PRODUIT — modifiable : catégories proposées à l'onboarding (la clé d'icône est MaterialCommunityIcons).
-    seed: [
-      { name: 'Studies', icon: 'school' },
-      { name: 'Project', icon: 'hammer-wrench' },
-      { name: 'Reading', icon: 'book-open-variant' },
-      { name: 'Sport', icon: 'run' },
+    // HYPOTHÈSE PRODUIT — modifiable : les 8 catégories fixes (migration 024). Chacune nourrit une stat
+    // de personnage. Ids stables : identiques sur tous les appareils pour la sync.
+    fixed: [
+      { id: 'health', name: 'Health', icon: 'heart-pulse', color: '#4FD18B', stat: 'vitality' },
+      { id: 'learning', name: 'Learning', icon: 'school', color: '#4C9BFF', stat: 'intelligence' },
+      { id: 'work', name: 'Work', icon: 'briefcase', color: '#F28C5B', stat: 'strength' },
+      { id: 'relationships', name: 'Relationships', icon: 'account-group', color: '#E57AA8', stat: 'charisma' },
+      { id: 'creativity', name: 'Creativity', icon: 'palette', color: '#7C6CFF', stat: 'dexterity' },
+      { id: 'mind', name: 'Mind', icon: 'meditation', color: '#38C6D9', stat: 'wisdom' },
+      { id: 'finances', name: 'Finances', icon: 'cash', color: '#E2B144', stat: 'gold' },
+      { id: 'home', name: 'Home', icon: 'home', color: '#A3B3CF', stat: 'endurance' },
     ],
   },
+  discipline: {
+    // HYPOTHÈSE PRODUIT — modifiable : sous ce score, l'axe le plus bas est signalé comme point faible.
+    weakThreshold: 60,
+  },
+  categoryStats: {
+    // HYPOTHÈSE PRODUIT — modifiable : XP d'une stat = XP de focus chronométré de la catégorie
+    // + forfait par habitude cochée + forfait par tâche terminée. Le niveau global n'en dépend pas.
+    habitDoneXp: 10,
+    taskDoneXp: 15,
+    // Seuils triangulaires comme l'XP globale, avec un pas plus court.
+    levelStepXp: 30,
+    // Anneaux du radar tous les N niveaux.
+    ringStep: 5,
+  },
   crystals: {
-    // Section 3 de la spec d'origine absente : solde à 0, aucune règle d'attribution, aucune boutique.
+    // Section 3 de la spec d'origine absente : solde Ã  0, aucune rÃ¨gle d'attribution, aucune boutique.
     initialBalance: 0,
     earningRules: [],
     shopEnabled: false,
@@ -137,23 +679,251 @@ export const PRODUCT = {
   stats: {
     heatmapWeeks: 18,
     historyPageSize: 20,
-    // HYPOTH�SE PRODUIT � modifiable : dur�e maximale d'une saisie manuelle ou d'une correction (12 h).
+    // HYPOTHÈSE PRODUIT — modifiable : durée maximale d'une saisie manuelle ou d'une correction (12 h).
     manualMaxMin: 720,
+    sparkline: {
+      // HYPOTHÈSE PRODUIT — modifiable : variation (en %) sous laquelle une tendance est « stable » (bleu).
+      stableBandPercent: 2,
+      // HYPOTHÈSE PRODUIT — modifiable : jours affichés par la courbe quand la période est un seul jour.
+      dayWindowDays: 7,
+    },
   },
   notifications: { maxHabitReminders: 50 },
-  profile: { maxNameLength: 24 },
-  // Paramètres du générateur de données de démonstration (base séparée, mode démo uniquement).
+  // Compte cloud facultatif (Neon Auth). Longueurs = valeurs par défaut de Better Auth côté serveur.
+  auth: {
+    passwordMinLength: 8,
+    passwordMaxLength: 128,
+    codeLength: 6,
+    // Délai avant de pouvoir redemander un code par email.
+    resendCooldownSec: 30,
+  },
+  blocker: {
+    // HYPOTHÈSE PRODUIT — modifiable : durées proposées (minutes) avant « Fin de journée » et « Personnalisée ».
+    durationPresetsMin: [15, 30, 60, 120, 240],
+    defaultDurationMin: 60,
+    minDurationMin: 5,
+    maxDurationMin: 24 * 60,
+    // HYPOTHÈSE PRODUIT — modifiable : pas du sélecteur − / + de la durée personnalisée.
+    customStepMin: 15,
+    // HYPOTHÈSE PRODUIT — modifiable : le cadenas d'un sceau scelle sans minuterie, jusqu'à
+    // réouverture ; filet de sécurité : un sceau oublié se rouvre seul après 30 jours.
+    untilOpenedHorizonMin: 30 * 24 * 60,
+    // HYPOTHÈSE PRODUIT — modifiable : avertissement d'usage quotidien (pourcentage de l'allocation).
+    limitWarnPercent: 80,
+    minLimitMin: 5,
+    maxLimitMin: 12 * 60,
+    // HYPOTHÈSE PRODUIT — modifiable : pas du sélecteur − / + et allocations proposées en un geste.
+    limitStepMin: 5,
+    limitPresetsMin: [15, 30, 60, 120],
+    // HYPOTHÈSE PRODUIT — modifiable : préavis de la notification « session planifiée bientôt » (minutes).
+    upcomingLeadMin: 10,
+    maxSchedules: 12,
+    minScheduleMin: 15,
+    maxUpcomingNotifications: 14,
+    maxLimits: 12,
+    maxScheduleNameLength: 32,
+    // HYPOTHÈSE PRODUIT — modifiable : familles de blocage (liste principale comprise).
+    maxFamilies: 12,
+    // HYPOTHÈSE PRODUIT — modifiable : icône d'un seal créé sans choix explicite, puis les icônes
+    // proposées pour la carte d'un seal (clés MaterialCommunityIcons ; le seal d'abord, puis les apps
+    // qu'on scelle le plus souvent, puis les usages).
+    defaultSealIcon: 'shield-lock',
+    sealIconChoices: [
+      'shield-lock',
+      'shield-lock-outline',
+      'lock',
+      'cellphone-lock',
+      'cellphone-off',
+      'eye-off',
+      'bell-off',
+      'web-off',
+      'book-lock',
+      'hand-back-left',
+      'instagram',
+      'snapchat',
+      'youtube',
+      'facebook',
+      'twitter',
+      'reddit',
+      'whatsapp',
+      'twitch',
+      'netflix',
+      'spotify',
+      'pinterest',
+      'linkedin',
+      'message-text',
+      'email-outline',
+      'gamepad-variant',
+      'controller-classic',
+      'television-classic',
+      'video',
+      'music',
+      'shopping',
+      'newspaper-variant',
+      'school',
+      'briefcase',
+      'book-open-variant',
+      'meditation',
+      'sleep',
+      'moon-waning-crescent',
+      'white-balance-sunny',
+      'target',
+      'fire',
+      'sword',
+      'brain',
+      'rocket',
+      'crown',
+      'skull',
+      'ghost',
+      'star',
+      'lightning-bolt',
+    ],
+    // HYPOTHÈSE PRODUIT — modifiable : XP pour une session de blocage manuelle menée à terme
+    // (par minute entière ; 0 = aucune). Le blocage pendant un Pomodoro ne rapporte rien de plus :
+    // l'XP vient déjà des minutes de focus (pas de double récompense).
+    xpPerCompletedMinute: 0.5,
+    // Une session de chronomètre libre avec blocage est bornée côté natif (le blocage ne reste jamais
+    // actif indéfiniment si l'app est tuée).
+    stopwatchBlockCapMin: 240,
+    historyPageSize: 30,
+  },
+  screenTime: {
+    // Android garde ~1 semaine d'événements d'usage : les 7 derniers jours sont relus au lancement,
+    // puis seulement hier et aujourd'hui pendant que l'app reste ouverte.
+    syncDays: 7,
+    quickSyncDays: 2,
+    // HYPOTHÈSE PRODUIT — modifiable : fréquence de mise à jour pendant que l'app est au premier plan.
+    refreshMin: 5,
+    // HYPOTHÈSE PRODUIT — modifiable : applis listées par défaut dans « Applications » (voir tout ensuite).
+    topApps: 8,
+  },
+  leaderboard: {
+    // HYPOTHÈSE PRODUIT — modifiable : un jour compte comme « actif » à partir de ce focus chronométré
+    // (timer seulement : ni saisie manuelle, ni session corrigée).
+    activeDayMinSec: 20 * 60,
+    // Envoi de l'instantané au plus toutes les `pushMinIntervalMin` (sauf ouverture de l'écran) ;
+    // le classement affiché est relu au plus toutes les `refreshMin`.
+    pushMinIntervalMin: 5,
+    refreshMin: 2,
+    pageSize: 100,
+    // Miniature de la photo de profil envoyée au serveur (JPEG carré).
+    avatarPx: 128,
+    avatarJpegQuality: 0.7,
+    // HYPOTHÈSE PRODUIT — modifiable : note « Power » (0–1000). Le serveur est la référence
+    // (`server/api/src/leaderboard.ts`, mêmes valeurs) ; la copie locale sert au mode démo.
+    score: {
+      focusTargetSecPerDay: 2 * 3600,
+      screenFullSec: 90 * 60,
+      screenZeroSec: 6 * 3600,
+      screenNeutral: 0.5,
+      screenMinDays: 2,
+      allTimeMinDays: 30,
+      weights: { focus: 0.5, consistency: 0.3, screen: 0.2 },
+    },
+    // Joueurs fictifs du classement en mode démo (base séparée).
+    demoPlayers: 36,
+  },
+  profile: {
+    maxNameLength: 24,
+    // HYPOTHÈSE PRODUIT — modifiable : slogan court sur l'accueil et texte détaillé « Mon pourquoi ».
+    maxWhySloganLength: 120,
+    maxWhyDetailLength: 2000,
+    // HYPOTHÈSE PRODUIT — modifiable : nombre max de photos dans « My why ».
+    maxWhyPhotos: 12,
+  },
+  onboarding: {
+    // HYPOTHÈSE PRODUIT — modifiable : durée des sessions du plan forgé (un Pomodoro).
+    defaultFocusSpanMin: 25,
+    // HYPOTHÈSE PRODUIT — modifiable : focus quotidien choisi au curseur (minutes) : bornes, pas, valeur de départ.
+    pace: { minMin: 10, maxMin: 480, stepMin: 5, defaultMin: 60 },
+    // HYPOTHÈSE PRODUIT — modifiable : temps d'écran quotidien déclaré au curseur (minutes) : bornes, pas, valeur de départ.
+    screenTime: { minMin: 0, maxMin: 720, stepMin: 30, defaultMin: 240 },
+    // HYPOTHÈSE PRODUIT — modifiable : heure du rappel de la première quête selon le moment préféré.
+    reminderTimes: { morning: '08:00', afternoon: '14:00', evening: '19:00', night: '21:30' },
+    // HYPOTHÈSE PRODUIT — modifiable : nombre max de domaines choisis à « What is your fight? » (« pick up to 3 »).
+    maxFights: 3,
+    // HYPOTHÈSE PRODUIT — modifiable : mise en page des questions (« banner » : image en haut ; « chat » : questions posées en direct ;
+    // « immersion » : image sur la moitié haute comme Winter Arc, question par-dessus en haut, réponses en bas).
+    questionLayout: 'banner' as 'banner' | 'chat' | 'immersion',
+    // HYPOTHÈSE PRODUIT — modifiable : parcours d'onboarding servi par défaut (« classic » : le parcours d'origine ;
+    // « v2 » : le parcours court en chat ; « v3 » : le héros d'abord, chaque fonction montrée sur les réponses du joueur,
+    // puis l'offre d'essai ; « v4 » : le parcours fusionné — accroche minuteur, fonctions sur les réponses, art derrière
+    // les questions, premier combat). L'admin bascule de l'un à l'autre depuis le menu du HUD ou le playground.
+    version: 'v7' as 'classic' | 'v2' | 'v3' | 'v4' | 'v5' | 'v6' | 'v7' | 'v8' | 'v9' | 'v10',
+    // Parcours « v5 » : le Système te choisit → enregistrement (3 réponses) → STATUS → quête quotidienne → éveil (niveau 1) → offre → combat.
+    v5: {
+      // HYPOTHÈSE PRODUIT — modifiable : premier niveau de chaque rang de joueur, de E à S.
+      rankLevels: [1, 5, 10, 20, 35, 50],
+      // HYPOTHÈSE PRODUIT — modifiable : objectif de focus de la quête quotidienne « Player preparation » (minutes).
+      preparationFocusMin: 25,
+    },
+    v2: {
+      // HYPOTHÈSE PRODUIT — modifiable : réponses rapides au temps d'écran quotidien (minutes) — < 1 h, 1-3 h, 3-5 h, 5-7 h, 7 h +.
+      screenChoicesMin: [45, 120, 240, 360, 480],
+      // HYPOTHÈSE PRODUIT — modifiable : réponses rapides au focus quotidien visé (minutes) ; on commence petit.
+      paceChoicesMin: [15, 25, 45, 60],
+      // HYPOTHÈSE PRODUIT — modifiable : rythme mis en avant (« Recommended ») et retenu si le joueur ne répond pas.
+      recommendedPaceMin: 25,
+      // HYPOTHÈSE PRODUIT — modifiable : années de vie devant soi pour la stat choc (« X years of your life »).
+      lifeYearsAhead: 60,
+      // HYPOTHÈSE PRODUIT — modifiable : semaines de la projection montrée sur la révélation de la classe.
+      projectionWeeks: 8,
+      // HYPOTHÈSE PRODUIT — modifiable : durée du premier combat lancé à la fin de l'onboarding (minutes, ≥ timer.minFocusMin).
+      firstFightMin: 5,
+      // HYPOTHÈSE PRODUIT — modifiable : univers proposés au choix (ordre d'affichage).
+      realms: ['kingdom', 'frost', 'emerald', 'crimson', 'nebula', 'sakura'] as const,
+    },
+  },
+  premium: {
+    // HYPOTHÈSE PRODUIT — modifiable : offres du « Legend Pass » proposées en fin d'onboarding.
+    // Prix TTC affichés ; l'achat réel passera par le store (non branché dans cette version).
+    // Tant que `storeOpen` est faux, l'offre n'affiche ni prix, ni essai, ni bouton d'achat.
+    storeOpen: false,
+    currency: 'EUR',
+    plans: [
+      { id: 'yearly', priceCents: 2999, periodMonths: 12, trialDays: 7 },
+      { id: 'monthly', priceCents: 499, periodMonths: 1, trialDays: 0 },
+      { id: 'lifetime', priceCents: 5999, periodMonths: null, trialDays: 0 },
+    ],
+    // Offre mise en avant (présélectionnée) sur l'écran d'offre.
+    highlightedPlanId: 'yearly',
+  },
+  journal: {
+    // HYPOTHÈSE PRODUIT — modifiable : longueur max de chaque texte du jour (idées, bien, mal, à améliorer).
+    // Les CHECK SQL des migrations 010 et 011 reprennent la même longueur (4000).
+    maxFieldLength: 4000,
+    // HYPOTHÈSE PRODUIT — modifiable : pas entre les 5 visages d'énergie (0–100 %, CHECK SQL migration 014).
+    // `JOURNAL_ENERGY_LEVELS` (domaine) reprend les mêmes valeurs : 0, 25, 50, 75, 100.
+    energyStep: 25,
+  },
+  why: {
+    // HYPOTHÈSE PRODUIT — modifiable : plafonds du suivi d'objectifs sur « My why ».
+    // Les CHECK SQL de la migration 007 reprennent les mêmes longueurs (30 / 80 / 80).
+    maxDomains: 12,
+    maxObjectivesPerDomain: 20,
+    maxStepsPerObjective: 30,
+    maxDomainNameLength: 30,
+    maxObjectiveTitleLength: 80,
+    maxStepTitleLength: 80,
+    maxStepDetailLength: 2000,
+    maxResourcesPerStep: 12,
+    maxSubtasksPerStep: 20,
+    maxResourceLabelLength: 120,
+    maxResourceUrlLength: 2048,
+    maxSubtaskTitleLength: 80,
+  },
+  // ParamÃ¨tres du gÃ©nÃ©rateur de donnÃ©es de dÃ©monstration (base sÃ©parÃ©e, mode dÃ©mo uniquement).
   demo: {
     displayName: 'Demo',
-    // Historique généré : de (aujourd'hui − historyDays) à aujourd'hui.
+    // Historique gÃ©nÃ©rÃ© : de (aujourd'hui âˆ’ historyDays) Ã  aujourd'hui.
     historyDays: 70,
-    // Probabilité qu'un jour avec objectif n'ait aucune session.
+    // ProbabilitÃ© qu'un jour avec objectif n'ait aucune session.
     skipDayChance: 0.15,
-    // Probabilité d'une courte session un jour de repos.
+    // ProbabilitÃ© d'une courte session un jour de repos.
     restDayActiveChance: 0.12,
-    // Volume du jour = objectif × un facteur tiré dans cet intervalle (peut dépasser 100 %).
+    // Volume du jour = objectif Ã— un facteur tirÃ© dans cet intervalle (peut dÃ©passer 100 %).
     volumeFactor: { min: 0.3, max: 1.3 },
-    // Fenêtre horaire des sessions (heures locales) et pause entre deux sessions (minutes).
+    // FenÃªtre horaire des sessions (heures locales) et pause entre deux sessions (minutes).
     dayStartHour: 8,
     dayEndHour: 22,
     gapMin: { min: 5, max: 25 },
@@ -163,7 +933,7 @@ export const PRODUCT = {
     ratedChance: 0.65,
     uncategorizedChance: 0.15,
     habitDoneChance: 0.7,
-    // Jours avant aujourd'hui où une session franchit minuit (23:35, 45 min).
+    // Jours avant aujourd'hui oÃ¹ une session franchit minuit (23:35, 45 min).
     midnightSessionDaysAgo: 10,
   },
 } as const;

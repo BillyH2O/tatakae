@@ -1,18 +1,24 @@
-import { Pressable, StyleSheet, Text } from 'react-native';
+import { Pressable, StyleSheet, Text, View } from 'react-native';
 
 import { scoreBucket, scoreDisplay, type DayCellState } from '../../domain/scores';
 import { en, formatDayLong } from '../../i18n/en';
-import { border, colors, glowStrong, radius, type } from '../theme/tokens';
+import { withAlpha } from '../theme/color';
+import { useTheme } from '../theme/ThemeProvider';
+import { colors, type } from '../theme/tokens';
 
 interface Props {
   date: string;
-  /** One-letter weekday ("M"). */
-  weekday: string;
+  /** One-letter weekday ("M"). Omitted in the month grid, which has column headers. */
+  weekday?: string;
   state: DayCellState;
   selected: boolean;
   isToday: boolean;
   onPress: () => void;
+  /** Smaller ring so seven columns fit a month. */
+  dense?: boolean;
 }
+
+const CIRCLE = 40;
 
 /** What the cell says in words (the color is never the only signal). */
 export function dayCellStateText(state: DayCellState): string {
@@ -44,37 +50,69 @@ function mainText(state: DayCellState): string {
   }
 }
 
-function scoreColor(state: DayCellState, highlighted: boolean): string {
+function ringColor(state: DayCellState, highlighted: boolean, cyan: string): string {
   if (state.kind === 'today' || state.kind === 'past') {
-    return highlighted ? colors.cyan : colors.score[scoreBucket(state.score)];
+    return highlighted ? cyan : colors.score[scoreBucket(state.score)];
+  }
+  return colors.score.neutral;
+}
+
+function mainColor(state: DayCellState, highlighted: boolean): string {
+  if (state.kind === 'today' || state.kind === 'past') {
+    return highlighted ? colors.text : colors.score[scoreBucket(state.score)];
   }
   return colors.textMuted;
 }
 
-export function DayCell({ date, weekday, state, selected, isToday, onPress }: Props) {
+export function DayCell({ date, weekday, state, selected, isToday, onPress, dense }: Props) {
+  const { colors: theme } = useTheme();
   const label = `${formatDayLong(date)}, ${dayCellStateText(state)}${selected ? `, ${en.home.calendar.selected}` : ''}`;
+  const ring = ringColor(state, selected, theme.figure);
+  const compactMain = state.kind === 'rest' || state.kind === 'noGoal' || state.kind === 'future';
+  const circle = dense ? 32 : CIRCLE;
 
   return (
     <Pressable
       onPress={onPress}
-      style={[styles.cell, selected && styles.selected]}
+      style={styles.cell}
       accessibilityRole="button"
       accessibilityLabel={label}
-      accessibilityState={{ selected }}
+      aria-selected={selected}
     >
-      <Text style={[styles.weekday, selected && styles.textSelected]} maxFontSizeMultiplier={1.3}>
-        {weekday}
-      </Text>
-      <Text style={[styles.date, (selected || isToday) && styles.textSelected]} maxFontSizeMultiplier={1.3}>
-        {Number(date.slice(-2))}
-      </Text>
-      <Text
-        style={[styles.main, state.kind === 'rest' && styles.rest, { color: scoreColor(state, selected) }]}
-        numberOfLines={1}
-        maxFontSizeMultiplier={1.3}
+      {weekday ? (
+        <Text
+          style={[styles.weekday, (selected || isToday) && styles.weekdayActive]}
+          maxFontSizeMultiplier={1.3}
+        >
+          {weekday}
+        </Text>
+      ) : null}
+      <View
+        style={[
+          styles.ring,
+          { borderColor: ring, width: circle, height: circle, borderRadius: circle / 2 },
+          selected && [
+            styles.ringSelected,
+            {
+              backgroundColor: withAlpha(theme.action, 0.18),
+              boxShadow: `0 0 12px ${withAlpha(theme.borderStrong, 0.45)}`,
+            },
+          ],
+          isToday && !selected && styles.ringToday,
+        ]}
       >
-        {mainText(state)}
-      </Text>
+        <Text
+          style={[
+            compactMain ? styles.mainCompact : styles.main,
+            { color: mainColor(state, selected) },
+          ]}
+          numberOfLines={1}
+          adjustsFontSizeToFit
+          maxFontSizeMultiplier={1.3}
+        >
+          {mainText(state)}
+        </Text>
+      </View>
     </Pressable>
   );
 }
@@ -84,20 +122,27 @@ const styles = StyleSheet.create({
     flex: 1,
     minWidth: 0,
     alignItems: 'center',
-    paddingVertical: 6,
-    borderWidth: border.thin,
-    borderColor: colors.cellBorder,
-    backgroundColor: colors.cell,
-    borderRadius: radius.md,
+    gap: 4,
+    paddingVertical: 2,
   },
-  selected: {
-    borderColor: colors.borderStrong,
-    backgroundColor: 'rgba(47,123,255,0.22)',
-    boxShadow: glowStrong,
+  weekday: { ...type.caption, color: colors.textMuted, fontWeight: '600' },
+  weekdayActive: { color: colors.text, fontWeight: '700' },
+  ring: {
+    width: CIRCLE,
+    height: CIRCLE,
+    borderRadius: CIRCLE / 2,
+    borderWidth: 2,
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: 'transparent',
   },
-  weekday: { ...type.caption, color: colors.textMuted },
-  date: { ...type.body, color: colors.text, fontVariant: ['tabular-nums'] },
-  textSelected: { color: colors.text, fontWeight: '700' },
-  main: { ...type.body, fontWeight: '700', fontVariant: ['tabular-nums'] },
-  rest: { ...type.caption, lineHeight: 20, fontWeight: '500' },
+  ringSelected: {
+    borderWidth: 3,
+    backgroundColor: withAlpha(colors.action, 0.18),
+  },
+  ringToday: {
+    borderWidth: 2,
+  },
+  main: { ...type.caption, fontWeight: '700', fontVariant: ['tabular-nums'] },
+  mainCompact: { ...type.caption, fontWeight: '600', fontSize: 9, lineHeight: 11 },
 });

@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { ScrollView, StyleSheet, Text } from 'react-native';
+import { ScrollView, Text } from 'react-native';
 
 import { REAL_DB_NAME, DEMO_DB_NAME } from '../../config/databaseNames';
 import { useDatabaseMode } from '../../hooks/useDatabaseMode';
@@ -9,13 +9,25 @@ import { en } from '../../i18n/en';
 import { systemClock } from '../../services/clock';
 import { canSwitchDatabase, regenerateDemoData } from '../../services/demo/demoMode';
 import { newId } from '../../services/ids';
-import { Button } from '../../ui/components/Button';
-import { Panel } from '../../ui/components/Panel';
-import { colors, panelAlpha, space, type } from '../../ui/theme/tokens';
+import { AdminOnly } from '../../ui/admin/AdminOnly';
+import { FeatureScreenHeader } from '../../ui/components/FeatureScreenHeader';
+import { ListGroup, ListRow } from '../../ui/components/ListRow';
+import { useSettingsScreenStyles } from '../../ui/settings/useSettingsScreenStyles';
 
-export default function SettingsDataScreen() {
+/** Admin only, except while in demo mode (so anyone who is in it can leave). */
+export default function SettingsDataRoute() {
+  const { isDemo } = useDatabaseMode();
+  return (
+    <AdminOnly allow={isDemo}>
+      <SettingsDataScreen />
+    </AdminOnly>
+  );
+}
+
+function SettingsDataScreen() {
   const db = useDb();
   const mode = useDatabaseMode();
+  const styles = useSettingsScreenStyles();
   const [busy, run] = useSingleFlight();
   const [message, setMessage] = useState<{ text: string; error: boolean } | null>(null);
 
@@ -48,39 +60,37 @@ export default function SettingsDataScreen() {
     });
 
   return (
-    <ScrollView contentContainerStyle={styles.content}>
-      <Panel alpha={panelAlpha.profile} style={styles.panel}>
-        <Text style={styles.title} accessibilityRole="header">
-          {en.demo.title}
-        </Text>
-        <Text style={styles.muted}>{en.demo.intro}</Text>
-        <Text style={styles.value}>{mode.isDemo ? en.demo.statusDemo : en.demo.statusReal}</Text>
-
+    <ScrollView contentContainerStyle={styles.featurePage} keyboardShouldPersistTaps="handled" keyboardDismissMode="on-drag">
+      <FeatureScreenHeader title={en.demo.title} showBack />
+      <Text style={styles.muted}>{en.demo.intro}</Text>
+      <Text style={styles.body}>{mode.isDemo ? en.demo.statusDemo : en.demo.statusReal}</Text>
+      <ListGroup>
         {mode.isDemo ? (
-          <>
-            <Button label={en.demo.regenerate} variant="ghost" loading={busy} onPress={() => void regenerate()} />
-            <Button label={en.demo.leave} loading={busy} onPress={() => void switchTo(REAL_DB_NAME)} />
-          </>
-        ) : (
-          <Button label={en.demo.enter} loading={busy} onPress={() => void switchTo(DEMO_DB_NAME)} />
-        )}
-
-        {message ? (
-          <Text style={message.error ? styles.error : styles.success} accessibilityLiveRegion="polite">
-            {message.text}
-          </Text>
+          <ListRow
+            icon="refresh"
+            label={en.demo.regenerate}
+            showChevron={false}
+            onPress={() => {
+              if (!busy) void regenerate();
+            }}
+          />
         ) : null}
-      </Panel>
+        <ListRow
+          icon={mode.isDemo ? 'database-check' : 'database-eye-outline'}
+          label={mode.isDemo ? en.demo.leave : en.demo.enter}
+          separated={mode.isDemo}
+          showChevron={false}
+          onPress={() => {
+            if (!busy) void switchTo(mode.isDemo ? REAL_DB_NAME : DEMO_DB_NAME);
+          }}
+        />
+      </ListGroup>
+      {busy ? <Text style={styles.muted}>{en.demo.working}</Text> : null}
+      {message ? (
+        <Text style={message.error ? styles.error : styles.success} accessibilityLiveRegion="polite">
+          {message.text}
+        </Text>
+      ) : null}
     </ScrollView>
   );
 }
-
-const styles = StyleSheet.create({
-  content: { paddingHorizontal: space.md, paddingVertical: space.sm },
-  panel: { gap: space.md },
-  title: { ...type.title, color: colors.text },
-  value: { ...type.body, color: colors.text },
-  muted: { ...type.caption, color: colors.textMuted },
-  error: { ...type.caption, color: colors.danger },
-  success: { ...type.caption, color: colors.actionBright },
-});

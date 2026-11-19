@@ -1,7 +1,7 @@
 /** @jest-environment node */
 import { PRODUCT } from '../../config/product';
 import {
-  archiveCategory,
+  hideCategory,
   getRating,
   getSession,
   getSessionHistoryItem,
@@ -116,13 +116,16 @@ describe('correctSession', () => {
     expect(await getRating(env.db, id)).toBe(4); // the rating is kept
   });
 
-  it('chains corrections with increasing revisions and keeps the invariant', async () => {
+  it('chains corrections with increasing revisions, never above what the timer paid', async () => {
     const env = await setup();
     const id = await timerSession(env, 25);
     await correctSession(env.db, env.clock, env.newId, id, { focusedSec: 20 * 60, categoryId: 'cat-a' });
+    expect(await xpForSession(env.db, id)).toBe(20);
+    // Back up to 40 min: the 5 XP taken are given back, the extra 15 min earn nothing.
     await correctSession(env.db, env.clock, env.newId, id, { focusedSec: 40 * 60, categoryId: 'cat-a' });
+    expect(await xpForSession(env.db, id)).toBe(25);
     await correctSession(env.db, env.clock, env.newId, id, { focusedSec: 33 * 60, categoryId: 'cat-b' });
-    expect(await xpForSession(env.db, id)).toBe(33);
+    expect(await xpForSession(env.db, id)).toBe(25);
     const revisions = await env.db.all<{ revision: number }>('SELECT revision FROM session_corrections WHERE session_id = ? ORDER BY revision', [id]);
     expect(revisions.map((row) => row.revision)).toEqual([1, 2, 3]);
     expect((await getSession(env.db, id))?.categoryId).toBe('cat-b');
@@ -173,7 +176,7 @@ describe('correctSession', () => {
 });
 
 describe('createManualSession', () => {
-  it('creates a manual session with segments, XP and the Manual badge', async () => {
+  it('creates a manual session with segments and the Manual badge, but no XP (not measured)', async () => {
     const env = await setup();
     const result = await manual(env);
     expect(result.ok).toBe(true);
@@ -181,21 +184,21 @@ describe('createManualSession', () => {
     const session = await getSession(env.db, result.sessionId);
     expect(session).toMatchObject({ source: 'manual', mode: null, status: 'completed', focusedSec: 1800 });
     expect((await getSessionHistoryItem(env.db, result.sessionId))?.isCorrected).toBe(false);
-    expect(await xpForSession(env.db, result.sessionId)).toBe(30);
+    expect(await xpForSession(env.db, result.sessionId)).toBe(0);
     const item = await getSessionHistoryItem(env.db, result.sessionId);
     expect(item && sessionBadges(item)).toEqual(['manual']);
     expect(item).toMatchObject({ categoryName: 'Sport', categoryArchived: false });
   });
 
-  it('earns no XP when the product rule says so', async () => {
+  it('earns XP when the product rule allows manual entries to', async () => {
     const env = await setup();
     const rule = PRODUCT.xp as { manualEntriesEarnXp: boolean };
     const previous = rule.manualEntriesEarnXp;
-    rule.manualEntriesEarnXp = false;
+    rule.manualEntriesEarnXp = true;
     try {
       const result = await manual(env);
       if (!result.ok) throw new Error('refused');
-      expect(await xpForSession(env.db, result.sessionId)).toBe(0);
+      expect(await xpForSession(env.db, result.sessionId)).toBe(30);
     } finally {
       rule.manualEntriesEarnXp = previous;
     }
@@ -273,7 +276,7 @@ describe('stats consistency', () => {
   it('an archived category stays in the history and in the breakdown, flagged archived', async () => {
     const env = await setup();
     await timerSession(env, 25, 'cat-a');
-    await archiveCategory(env.db, 'cat-a', NOW);
+    await hideCategory(env.db, 'cat-a', NOW);
     const [item] = await listSessionHistory(env.db, 5);
     expect(item).toMatchObject({ categoryName: 'Studies', categoryArchived: true });
     const rows = await listFocusByCategoryBetween(env.db, d('2026-10-19'), d('2026-10-25'));

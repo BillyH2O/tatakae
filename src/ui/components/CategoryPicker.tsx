@@ -1,9 +1,9 @@
-import { StyleSheet, View } from 'react-native';
-
 import type { Category } from '../../domain/types';
 import { en } from '../../i18n/en';
-import { space } from '../theme/tokens';
-import { Chip } from './Chip';
+import { FilterChips } from './FilterChips';
+
+/** Sentinel for FilterChips when `value` is null (not a real category id). */
+const NO_CATEGORY = '__none__';
 
 interface Props {
   categories: readonly Category[];
@@ -17,21 +17,19 @@ interface Props {
  */
 export function CategoryPicker({ categories, value, onChange }: Props) {
   const visible = categories.filter((category) => category.archivedAt === null || category.id === value);
+  const options = [
+    { value: NO_CATEGORY, label: en.stats.form.noCategory },
+    ...visible.map((category) => ({
+      value: category.id,
+      label: category.archivedAt === null ? category.name : `${category.name} (${en.stats.history.archived})`,
+    })),
+  ];
+  const chipValue = value ?? NO_CATEGORY;
   return (
-    <View style={styles.row}>
-      <Chip label={en.stats.form.noCategory} selected={value === null} onPress={() => onChange(null)} />
-      {visible.map((category) => (
-        <Chip
-          key={category.id}
-          label={category.archivedAt === null ? category.name : `${category.name} (${en.stats.history.archived})`}
-          selected={value === category.id}
-          onPress={() => onChange(category.id)}
-        />
-      ))}
-    </View>
+    <FilterChips
+      options={options}
+      value={chipValue}
+      onChange={(next) => onChange(next === NO_CATEGORY ? null : next)}
+    />
   );
 }
-
-const styles = StyleSheet.create({
-  row: { flexDirection: 'row', flexWrap: 'wrap', gap: space.sm },
-});

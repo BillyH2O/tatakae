@@ -56,7 +56,7 @@ describe('seedDemo', () => {
     const profile = await getProfile(env.db);
     expect(profile?.displayName).toBe(PRODUCT.demo.displayName);
     expect(profile?.startLocalDate).toBe(addDays(TODAY, -PRODUCT.demo.historyDays));
-    expect((await listCategories(env.db)).length).toBe(PRODUCT.categories.seed.length);
+    expect((await listCategories(env.db)).length).toBe(PRODUCT.categories.fixed.length);
 
     const sessions = await count(env.db, 'sessions');
     expect(sessions).toBeGreaterThan(40);
@@ -66,6 +66,11 @@ describe('seedDemo', () => {
     expect(await count(env.db, 'habits')).toBeGreaterThan(0);
     expect(await count(env.db, 'habit_occurrences')).toBeGreaterThan(0);
     expect(await count(env.db, 'tasks')).toBeGreaterThan(0);
+    // Journal and Competence are filled too; today's journal stays empty for the Today card.
+    expect(await count(env.db, 'journal_days')).toBeGreaterThan(5);
+    expect(await env.db.get('SELECT 1 FROM journal_days WHERE local_date = ?', [TODAY])).toBeFalsy();
+    expect(await count(env.db, 'why_domains')).toBe(3);
+    expect(await count(env.db, 'why_steps')).toBeGreaterThan(10);
 
     // Day segments add up to the session focus; XP follows the product rule and is unique per session.
     const focus = await env.db.get<{ s: number }>('SELECT SUM(focused_sec) AS s FROM sessions');
@@ -99,7 +104,7 @@ describe('seedDemo', () => {
     await seedDemo(env.db, env.clock, env.newId, { databaseName: DEMO_DB_NAME, seed: 1 });
     await seedDemo(env.db, env.clock, env.newId, { databaseName: DEMO_DB_NAME, seed: 2 });
     expect(await count(env.db, 'profile')).toBe(1);
-    expect(await count(env.db, 'categories')).toBe(PRODUCT.categories.seed.length);
+    expect(await count(env.db, 'categories')).toBe(PRODUCT.categories.fixed.length);
     expect(await count(env.db, 'xp_transactions')).toBe(await count(env.db, 'sessions'));
     expect(await count(env.db, 'habits')).toBe(3);
     expect(await count(env.db, 'wallets')).toBe(1);
@@ -123,12 +128,12 @@ describe('seedDemo', () => {
 });
 
 describe('wipeUserData', () => {
-  it('covers every table of the schema except the crystal wallet', async () => {
+  it('covers every table of the schema except the crystal wallet and the sync state', async () => {
     const env = await setup();
     const tables = await env.db.all<{ name: string }>(
       `SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%'`,
     );
-    const expected = tables.map((table) => table.name).filter((name) => name !== 'wallets');
+    const expected = tables.map((table) => table.name).filter((name) => name !== 'wallets' && name !== 'sync_meta' && name !== 'categories');
     expect([...WIPED_TABLES].sort()).toEqual(expected.sort());
   });
 

@@ -8,6 +8,7 @@ import {
   pausedMs,
   reconcile,
   resolveFinish,
+  secondsAnchor,
   timerView,
   type TimerSession,
 } from '../machine';
@@ -84,6 +85,24 @@ describe('deadline', () => {
     ];
     expect(deadline(countdown(25), pauses)).toBe(START + 30 * MIN);
     expect(deadline(stopwatch(), [])).toBeNull();
+  });
+});
+
+describe('secondsAnchor', () => {
+  it('is in phase with every flip of the running display, ignoring the open pause', () => {
+    const SEC = 1000;
+    const pauses = [
+      { startedAt: START + 1234, endedAt: START + 2_701 },
+      { startedAt: START + 9_000, endedAt: null },
+    ];
+    const anchor = secondsAnchor(countdown(25), pauses);
+    expect(anchor).toBe(START + 1_467);
+    const closed = pauses.slice(0, 1);
+    const shown = (now: number) => timerView(countdown(25), closed, now);
+    // The displayed seconds change exactly on anchor + k seconds, never in between.
+    expect(shown(anchor + 5 * SEC - 1).remainingSec).not.toBe(shown(anchor + 5 * SEC).remainingSec);
+    expect(shown(anchor + 5 * SEC).remainingSec).toBe(shown(anchor + 6 * SEC - 1).remainingSec);
+    expect(shown(anchor + 5 * SEC - 1).focusedSec).not.toBe(shown(anchor + 5 * SEC).focusedSec);
   });
 });
 

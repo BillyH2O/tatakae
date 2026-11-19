@@ -1,8 +1,10 @@
-import { StyleSheet, Text, TextInput } from 'react-native';
+import { Text } from 'react-native';
 
+import { formatMinuteOfDay, parseTimeOfDay } from '../../domain/blocker/schedule';
 import { parseReminderTime } from '../../domain/notifications';
 import { en } from '../../i18n/en';
-import { border, colors, radius, space, touch, type } from '../theme/tokens';
+import { useFormFieldStyles } from '../theme/useFormFieldStyles';
+import { TimeField } from './TimeField';
 
 /** Empty means "no reminder"; otherwise a 24 h `HH:MM` local time. */
 export function isReminderValid(text: string): boolean {
@@ -17,40 +19,22 @@ export function reminderValue(text: string): string | null {
 interface Props {
   value: string;
   onChange: (text: string) => void;
+  /** Section title already names the field. */
+  hideLabel?: boolean;
 }
 
-export function ReminderField({ value, onChange }: Props) {
-  const valid = isReminderValid(value);
+export function ReminderField({ value, onChange, hideLabel = false }: Props) {
+  const field = useFormFieldStyles();
   return (
     <>
-      <Text style={styles.label}>{en.quests.reminder}</Text>
-      <TextInput
-        value={value}
-        onChangeText={onChange}
-        placeholder={en.quests.reminderPlaceholder}
-        placeholderTextColor={colors.textFaint}
-        keyboardType="numbers-and-punctuation"
-        maxLength={5}
-        style={[styles.input, !valid && styles.invalid]}
-        accessibilityLabel={en.quests.reminder}
+      {hideLabel ? null : <Text style={field.label}>{en.quests.reminder}</Text>}
+      <TimeField
+        value={parseTimeOfDay(value)}
+        onChange={(minute) => onChange(minute === null ? '' : formatMinuteOfDay(minute))}
+        label={en.quests.reminder}
+        emptyLabel={en.quests.reminderPlaceholder}
+        minuteInterval={5}
       />
-      {valid ? null : <Text style={styles.error}>{en.quests.reminderInvalid}</Text>}
     </>
   );
 }
-
-const styles = StyleSheet.create({
-  label: { ...type.label, color: colors.textMuted },
-  input: {
-    ...type.body,
-    color: colors.text,
-    borderWidth: border.thin,
-    borderColor: colors.cellBorder,
-    borderRadius: radius.md,
-    paddingHorizontal: space.md,
-    minHeight: touch.min,
-    backgroundColor: 'rgba(10,18,36,0.6)',
-  },
-  invalid: { borderColor: colors.danger },
-  error: { ...type.caption, color: colors.danger },
-});

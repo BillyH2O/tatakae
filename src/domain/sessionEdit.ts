@@ -70,9 +70,10 @@ export function planCorrection(startedAt: number, newFocusedSec: number, nowMs: 
 }
 
 /**
- * XP adjustment of a correction: the session ends with exactly `xpForFocusedSec(new)` in total
- * (`Σ xp(session) = xpForFocusedSec(focused_sec)`), so the delta is what is missing (or in excess).
+ * XP adjustment of a correction: the session ends with exactly `min(xpForFocusedSec(new), cap)` in
+ * total, so the delta is what is missing (or in excess). `cap` is the XP the timer recorded: a
+ * correction can give back XP it took, never add XP the timer did not measure.
  */
-export function xpDelta(xpAlreadyEarned: number, newFocusedSec: number): number {
-  return xpForFocusedSec(newFocusedSec) - xpAlreadyEarned;
+export function xpDelta(xpAlreadyEarned: number, newFocusedSec: number, cap = Number.POSITIVE_INFINITY): number {
+  return Math.min(xpForFocusedSec(newFocusedSec), cap) - xpAlreadyEarned;
 }

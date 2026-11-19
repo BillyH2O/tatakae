@@ -1,5 +1,18 @@
-import { habitRegularity, habitRegularityGrid, maskFromWeekdays } from '../habits';
+import {
+  habitBestStreakAsOf,
+  habitCurrentStreakAsOf,
+  habitDailyCounts,
+  habitDayProgressAll,
+  habitDisplayRange,
+  habitPeriodGrid,
+  habitProgressOverRange,
+  maxHabitCurrentStreakAsOf,
+  habitRegularity,
+  habitRegularityGrid,
+  maskFromWeekdays,
+} from '../habits';
 import { asLocalDate as d } from '../time/localDate';
+import { resolveTracking } from '../tracking';
 
 const TODAY = d('2026-10-22'); // Thursday
 
@@ -8,6 +21,7 @@ const everyDay = {
   startLocalDate: d('2026-10-14'),
   archivedLocalDate: null,
   status: 'active' as const,
+  polarity: 'build' as const,
 };
 
 const done = (...dates: string[]) => dates.map((date) => ({ localDate: d(date), status: 'done' as const }));
@@ -82,5 +96,94 @@ describe('habitRegularity', () => {
   it('has no rate before any planned day', () => {
     const empty = habitRegularity(habitRegularityGrid({ ...everyDay, startLocalDate: d('2026-10-30') }, [], TODAY, 2));
     expect(empty).toEqual({ done: 0, planned: 0, ratePercent: null, currentStreak: 0, bestStreak: 0 });
+  });
+});
+
+describe('habit aggregates for stats cards', () => {
+  const habit = {
+    ...everyDay,
+    id: 'h1',
+    title: 'Read',
+    color: '#4C9BFF',
+    icon: 'book',
+    categoryId: null,
+    reminderTime: null,
+    tracking: resolveTracking({}),
+    createdAt: 0,
+    updatedAt: 0,
+  };
+  const habits = [habit];
+  const occurrences = done('2026-10-19', '2026-10-20', '2026-10-21').map((row, index) => ({
+    id: `o${index}`,
+    habitId: habit.id,
+    completedAt: 0,
+    progress: 0,
+    createdAt: 0,
+    updatedAt: 0,
+    ...row,
+  }));
+
+  it('sums planned completions across habits and days', () => {
+    expect(habitDayProgressAll(habits, occurrences, TODAY, TODAY)).toEqual({ done: 0, planned: 1 });
+    expect(habitProgressOverRange(habits, occurrences, d('2026-10-19'), TODAY, TODAY)).toEqual({ done: 3, planned: 4 });
+  });
+
+  it('reports the best current streak as of a date', () => {
+    expect(maxHabitCurrentStreakAsOf(habits, occurrences, TODAY)).toBe(3);
+  });
+
+  it('keeps the longest run even after the current streak breaks', () => {
+    const broken = done('2026-10-14', '2026-10-15', '2026-10-16', '2026-10-21').map((row, index) => ({
+      id: `b${index}`,
+      habitId: habit.id,
+      completedAt: 0,
+      progress: 0,
+      createdAt: 0,
+      updatedAt: 0,
+      ...row,
+    }));
+    expect(habitBestStreakAsOf(habit, broken, TODAY)).toBe(3);
+    expect(habitCurrentStreakAsOf(habit, broken, TODAY)).toBe(1);
+    expect(maxHabitCurrentStreakAsOf(habits, broken, TODAY)).toBe(1);
+  });
+});
+
+describe('habitPeriodGrid', () => {
+  it('has one row per week of the period and blanks the days outside it', () => {
+    // October 2026: Thursday 1st → Saturday 31st, five weeks from Monday 28 Sept.
+    const grid = habitPeriodGrid(everyDay, done('2026-10-14'), d('2026-10-01'), d('2026-10-31'), TODAY);
+    expect(grid).toHaveLength(5);
+    expect(grid[0]?.[0]).toEqual({ date: '2026-09-28', state: 'absent' });
+    expect(grid[4]?.[6]).toEqual({ date: '2026-11-01', state: 'absent' });
+    expect(grid.flat().find((cell) => cell.date === '2026-10-14')?.state).toBe('done');
+  });
+
+  it('follows the period, not today', () => {
+    const grid = habitPeriodGrid(everyDay, done('2026-10-14', '2026-10-15'), d('2026-10-12'), d('2026-10-18'), TODAY);
+    expect(grid).toHaveLength(1);
+    expect(habitRegularity(grid)).toMatchObject({ done: 2, planned: 5, ratePercent: 40 });
+  });
+});
+
+describe('habitDisplayRange', () => {
+  it('shows a single day with its whole week', () => {
+    expect(habitDisplayRange({ period: 'day', from: TODAY, to: TODAY })).toEqual({
+      from: '2026-10-19',
+      to: '2026-10-25',
+    });
+  });
+});
+
+describe('habitDailyCounts', () => {
+  it('stacks the colors done each day over the planned count', () => {
+    const from = d('2026-10-19');
+    const to = d('2026-10-25');
+    const a = habitPeriodGrid(everyDay, done('2026-10-19', '2026-10-20'), from, to, TODAY);
+    const b = habitPeriodGrid(everyDay, done('2026-10-20'), from, to, TODAY);
+    const days = habitDailyCounts([{ color: 'red', grid: a }, { color: 'blue', grid: b }], from, to, TODAY);
+    expect(days).toHaveLength(7);
+    expect(days[0]).toMatchObject({ done: ['red'], planned: 2, future: false });
+    expect(days[1]).toMatchObject({ done: ['red', 'blue'], planned: 2 });
+    expect(days[6]).toMatchObject({ done: [], planned: 2, future: true });
   });
 });

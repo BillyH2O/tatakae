@@ -243,3 +243,46 @@ export async function syncAllNotifications(db: SqlDb, clock: Clock): Promise<Hab
   await syncTimerNotifications(db, clock);
   return syncHabitReminders(db, clock);
 }
+
+/** Keys of App Blocker notifications in `scheduled_notifications` all start with this prefix. */
+export const BLOCKER_NOTIFICATION_PREFIX = 'blocker:';
+
+export interface KeyedNotification {
+  /** Must start with `BLOCKER_NOTIFICATION_PREFIX`; a weekly key must change when its time changes. */
+  key: string;
+  title: string;
+  body: string;
+  at: { kind: 'once'; atMs: number } | { kind: 'weekly'; expoWeekday: number; hour: number; minute: number };
+}
+
+/**
+ * Aligns the App Blocker notifications (session end, upcoming schedules) with `desired`: stale ones
+ * are cancelled, missing ones scheduled. Idempotent; without the permission nothing stays scheduled.
+ */
+export function syncBlockerNotifications(db: SqlDb, clock: Clock, desired: readonly KeyedNotification[]): Promise<void> {
+  return enqueue(async () => {
+    const wanted = new Map(desired.map((entry) => [entry.key, entry]));
+    const existing = await listScheduledNotifications(db, BLOCKER_NOTIFICATION_PREFIX);
+    for (const entry of existing) if (!wanted.has(entry.key)) await cancelByKey(db, entry.key);
+    if (wanted.size === 0 || (await port.getPermission()) !== 'granted') return;
+    const scheduled = new Set(existing.map((entry) => entry.key));
+    for (const entry of desired) {
+      const content: NotificationContent = { title: entry.title, body: entry.body, kind: 'blocker', channel: 'blocker' };
+      if (entry.at.kind === 'once') {
+        await scheduleOneShot(db, clock, entry.key, content, entry.at.atMs);
+      } else if (!scheduled.has(entry.key)) {
+        const { expoWeekday, hour, minute } = entry.at;
+        const notificationId = await port.scheduleWeekly(content, expoWeekday, hour, minute);
+        await upsertScheduledNotification(db, { key: entry.key, notificationId, fireAt: null }, clock.now());
+      }
+    }
+  }).then(() => undefined);
+}
+
+/** A one-off App Blocker alert shortly after now (e.g. "Blocking started"). Best effort. */
+export function notifyBlockerSoon(clock: Clock, title: string, body: string): Promise<void> {
+  return enqueue(async () => {
+    if ((await port.getPermission()) !== 'granted') return;
+    await port.scheduleAt({ title, body, kind: 'blocker', channel: 'blocker' }, clock.now() + 1000);
+  }).then(() => undefined);
+}

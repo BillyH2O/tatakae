@@ -169,3 +169,33 @@ describe('consistency', () => {
     expect(consistency?.detail).toMatchObject({ achieved: 0 });
   });
 });
+
+describe('explicit window (Stats period)', () => {
+  const byDay = buildFocusByDay([
+    { localDate: d('2026-10-12'), focusedSec: 60 * MIN },
+    { localDate: d('2026-10-20'), focusedSec: 30 * MIN },
+  ]);
+  const run = (window: { from: LocalDate; to: LocalDate }) =>
+    Object.fromEntries(
+      computeRadar({ today: TODAY, sessions: [session({ date: '2026-10-12' })], byDay, dailyGoals: goals, profileStart: d('2026-09-01'), window }).map(
+        (axis) => [axis.axis, axis],
+      ),
+    ) as Record<RadarAxisResult['axis'], RadarAxisResult>;
+
+  it('measures only the days of the window', () => {
+    // Week of 12 Oct (Mon–Sun): 6 goal days of 60 min, 60 min done on Monday.
+    const week = run({ from: d('2026-10-12'), to: d('2026-10-18') });
+    expect(week.endurance.detail).toMatchObject({ focusMin: 60, goalMin: 360, goalDays: 6 });
+    expect(week.consistency.detail).toMatchObject({ achieved: 1, planned: 6 });
+    expect(week.mental.detail).toMatchObject({ completed: 1 });
+  });
+
+  it('never measures days after today, and keeps today in progress', () => {
+    const current = run({ from: d('2026-10-19'), to: d('2026-10-25') });
+    // Mon 19 → Thu 22: 4 goal days, today in progress; the session of the 12th is out.
+    expect(current.endurance.detail).toMatchObject({ focusMin: 30, goalDays: 4 });
+    expect(current.endurance.inProgress).toBe(true);
+    expect(current.consistency.detail).toMatchObject({ planned: 3 });
+    expect(current.mental.status).toBe('insufficient');
+  });
+});

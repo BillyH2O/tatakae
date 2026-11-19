@@ -1,4 +1,4 @@
-import { useLocalSearchParams, useRouter } from 'expo-router';
+import { type Href, useLocalSearchParams, useRouter } from 'expo-router';
 import { ScrollView, StyleSheet, Text } from 'react-native';
 
 import { asLocalDate, toLocalDate } from '../domain/time/localDate';
@@ -9,6 +9,7 @@ import { Button } from '../ui/components/Button';
 import { CategoryBars } from '../ui/components/CategoryBars';
 import { Panel } from '../ui/components/Panel';
 import { colors, panelAlpha, space, type } from '../ui/theme/tokens';
+import { goBackOr } from '../ui/navigation/goBackOr';
 
 const DATE_PARAM = /^\d{4}-\d{2}-\d{2}$/;
 
@@ -34,7 +35,7 @@ export default function CategoriesScreen() {
           <CategoryBars bars={bars} />
         )}
       </Panel>
-      <Button label={en.common.back} variant="ghost" onPress={() => router.back()} />
+      <Button label={en.common.back} variant="ghost" onPress={() => goBackOr(router, '/' as Href)} />
     </ScrollView>
   );
 }

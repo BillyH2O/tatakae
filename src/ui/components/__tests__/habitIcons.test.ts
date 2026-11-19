@@ -2,10 +2,17 @@ import MaterialCommunityIcons from '@expo/vector-icons/MaterialCommunityIcons';
 
 import { PRODUCT } from '../../../config/product';
 
-describe('habit icon choices', () => {
-  it('only offers icons that exist in the MaterialCommunityIcons font', () => {
-    const glyphs = MaterialCommunityIcons.glyphMap as Record<string, number>;
-    const missing = PRODUCT.habits.iconChoices.filter((name) => !(name in glyphs));
-    expect(missing).toEqual([]);
+function missingIcons(names: readonly string[]): string[] {
+  const glyphs = MaterialCommunityIcons.glyphMap as Record<string, number>;
+  return names.filter((name) => !(name in glyphs));
+}
+
+describe('appearance icon choices', () => {
+  it('only offers habit icons that exist in the MaterialCommunityIcons font', () => {
+    expect(missingIcons(PRODUCT.habits.iconChoices)).toEqual([]);
+  });
+
+  it('only offers category icons that exist in the MaterialCommunityIcons font', () => {
+    expect(missingIcons(PRODUCT.categories.iconChoices)).toEqual([]);
   });
 });

@@ -18,7 +18,7 @@ export function CollapsibleSection({ title, count, children }: Props) {
         onPress={() => setOpen((value) => !value)}
         style={styles.header}
         accessibilityRole="button"
-        accessibilityState={{ expanded: open }}
+        aria-expanded={open}
       >
         <Text style={styles.title}>{title}</Text>
         <Text style={styles.count}>{count}</Text>

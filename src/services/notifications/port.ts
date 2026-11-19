@@ -3,8 +3,8 @@ export type PermissionState = 'granted' | 'denied' | 'undetermined';
 /** `notApplicable`: not Android, or Android below 12 (always exact). */
 export type ExactAlarmState = 'granted' | 'denied' | 'notApplicable';
 
-export type NotificationChannel = 'timer' | 'reminders';
-export type NotificationKind = 'session-end' | 'break-end' | 'habit-reminder';
+export type NotificationChannel = 'timer' | 'reminders' | 'blocker';
+export type NotificationKind = 'session-end' | 'break-end' | 'habit-reminder' | 'blocker';
 
 export interface NotificationContent {
   title: string;

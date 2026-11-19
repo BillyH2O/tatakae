@@ -8,6 +8,7 @@ import { en } from '../i18n/en';
 import { systemClock } from '../services/clock';
 import { ensureDemoSeeded } from '../services/demo/seedDemo';
 import { newId } from '../services/ids';
+import { hideSplash } from '../ui/boot/splash';
 import { FullScreenMessage } from '../ui/components/FullScreenMessage';
 import { getActiveDbName, setActiveDbName } from './activeDb';
 import { configureConnection, toSqlDb } from './expoSqlDb';
@@ -18,6 +19,11 @@ class DbErrorBoundary extends Component<{ children: ReactNode }, { error: Error 
 
   static getDerivedStateFromError(error: Error) {
     return { error };
+  }
+
+  componentDidCatch() {
+    // The error screen must not wait behind the launch screen.
+    hideSplash();
   }
 
   render() {

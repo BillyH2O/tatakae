@@ -1,4 +1,4 @@
-import { dayCellState, dayScore, scoreBucket, scoreDisplay } from '../scores';
+import { dayCellState, dayScore, productivityRatio, scoreBucket, scoreDisplay } from '../scores';
 import type { LocalDate } from '../types';
 
 const d = (value: string) => value as LocalDate;
@@ -64,6 +64,15 @@ describe('dayCellState', () => {
     expect(dayCellState(d('2026-10-25'), TODAY, { kind: 'rest' }, 0)).toEqual({ kind: 'rest' });
     expect(dayCellState(d('2026-10-21'), TODAY, { kind: 'none' }, 3600)).toEqual({ kind: 'noGoal' });
     expect(dayCellState(d('2026-10-24'), TODAY, { kind: 'none' }, 0)).toEqual({ kind: 'noGoal' });
+  });
+
+  it('maps a scored day to 0..1 and leaves an unscored day empty', () => {
+    expect(productivityRatio({ kind: 'past', score: 0 })).toBe(0);
+    expect(productivityRatio({ kind: 'today', score: 50 })).toBe(0.5);
+    expect(productivityRatio({ kind: 'past', score: 100 })).toBe(1);
+    expect(productivityRatio({ kind: 'future' })).toBeNull();
+    expect(productivityRatio({ kind: 'rest' })).toBeNull();
+    expect(productivityRatio({ kind: 'noGoal' })).toBeNull();
   });
 
   it('the day boundary: yesterday is past, today is in progress, tomorrow is future', () => {

@@ -66,6 +66,10 @@ describe('expoPort setup', () => {
       'reminders',
       expect.objectContaining({ importance: 5 }),
     );
+    expect(mockNotifications.setNotificationChannelAsync).toHaveBeenCalledWith(
+      'app-blocker-alerts',
+      expect.objectContaining({ importance: 5 }),
+    );
   });
 
   it('creates no channel on iOS', async () => {
@@ -85,6 +89,7 @@ describe('expoPort setup', () => {
     expect(await handler?.handleNotification(withKind('session-end'))).toMatchObject({ shouldShowBanner: false, shouldShowList: false });
     expect(await handler?.handleNotification(withKind('break-end'))).toMatchObject({ shouldShowBanner: false });
     expect(await handler?.handleNotification(withKind('habit-reminder'))).toMatchObject({ shouldShowBanner: true, shouldShowList: true });
+    expect(await handler?.handleNotification(withKind('blocker'))).toMatchObject({ shouldShowBanner: true });
     expect(showsForegroundBanner(undefined)).toBe(false);
   });
 });

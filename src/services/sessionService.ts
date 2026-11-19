@@ -2,8 +2,8 @@ import { PRODUCT } from '../config/product';
 import { type ActiveBreak, APP_STATE_KEYS } from '../config/appStateKeys';
 import {
   closeOpenPause,
-  completeOccurrence,
-  completeTask,
+  setOccurrenceProgress,
+  setTaskProgress,
   finalizeActiveSession,
   getActiveSession,
   getHabit,
@@ -22,6 +22,7 @@ import {
   insertPause,
   insertXpOnce,
   listPauses,
+  listXpTransactions,
   markPaused,
   markRunning,
   touchLastSeen,
@@ -33,15 +34,28 @@ import { appStateRepo } from '../db/repositories/keyValue';
 import type { SqlDb } from '../db/SqlDb';
 import { type EditError, type ManualEntryInput, planCorrection, planManualEntry, xpDelta } from '../domain/sessionEdit';
 import { deadline, endedAtForFocusedSec, reconcile, resolveFinish } from '../domain/timer/machine';
+import type { BreakKind } from '../domain/timer/pomodoroCycle';
 import { splitIntervalsByLocalDay } from '../domain/time/splitByDay';
 import { toLocalDate } from '../domain/time/localDate';
+import { contributeTracking } from '../domain/tracking';
 import type { Session, SessionMode, StopReason } from '../domain/types';
 import { xpForFocusedSec } from '../domain/xp';
+import { recordPomodoroRelease, shouldBlockFocusSession, syncBlocker } from './blockerService';
 import type { Clock } from './clock';
+import { toMinutes, track } from './analytics';
 import { dataEvents } from './dataEvents';
 import type { IdGenerator } from './ids';
 import { syncTimerNotifications } from './notificationService';
 import { clearPriorityMissionIfInvalid } from './questService';
+
+/** App Blocker follows the timer; a blocker failure never breaks a session transition. */
+async function syncBlockerQuietly(db: SqlDb, clock: Clock): Promise<void> {
+  try {
+    await syncBlocker(db, clock);
+  } catch (error) {
+    console.warn('App Blocker sync failed', error);
+  }
+}
 
 export interface StartSessionInput {
   mode: SessionMode;
@@ -70,6 +84,8 @@ export async function startSession(
 
   const id = newId();
   const now = clock.now();
+  // Decided once at start: blocking on, a selection, and the native side ready (ARCHITECTURE.md §7.4).
+  const blockingRequested = await shouldBlockFocusSession(db);
   try {
     const result = await db.transaction(async (tx): Promise<StartSessionResult> => {
       const active = await getActiveSession(tx);
@@ -83,8 +99,7 @@ export async function startSession(
           categoryId: input.categoryId,
           taskId: input.taskId,
           habitOccurrenceId: input.habitOccurrenceId,
-          // Blocking is not available in this version: never requested.
-          blockingRequested: false,
+          blockingRequested,
         },
         now,
       );
@@ -95,6 +110,7 @@ export async function startSession(
     if (result.ok) {
       dataEvents.emit('sessions');
       await syncTimerNotifications(db, clock);
+      await syncBlockerQuietly(db, clock);
     }
     return result;
   } catch (error) {
@@ -113,6 +129,7 @@ export async function pauseSession(db: SqlDb, clock: Clock, newId: IdGenerator, 
   });
   dataEvents.emit('sessions');
   await syncTimerNotifications(db, clock);
+  await syncBlockerQuietly(db, clock);
 }
 
 /** Idempotent: resuming a session that is not paused changes nothing. */
@@ -123,6 +140,7 @@ export async function resumeSession(db: SqlDb, clock: Clock, sessionId: string):
   });
   dataEvents.emit('sessions');
   await syncTimerNotifications(db, clock);
+  await syncBlockerQuietly(db, clock);
 }
 
 /** Heartbeat written while the app is in the foreground and when it goes to the background. */
@@ -219,8 +237,22 @@ export async function finishSession(
     if (!updated) throw new Error('Session missing after finalization');
     return { session: updated, finalizedNow: true };
   });
-  if (result.finalizedNow) dataEvents.emit('sessions', 'xp');
+  if (result.finalizedNow) {
+    dataEvents.emit('sessions', 'xp');
+    const done = result.session;
+    track({
+      name: 'focus_session_done',
+      props: {
+        mode: done.mode ?? 'free',
+        status: done.status,
+        focusedMin: toMinutes(done.focusedSec),
+        plannedMin: done.plannedSec === null ? null : toMinutes(done.plannedSec),
+      },
+    });
+  }
   await syncTimerNotifications(db, clock);
+  if (result.finalizedNow && result.session.blockingRequested) await recordPomodoroRelease(db, clock, sessionId);
+  await syncBlockerQuietly(db, clock);
   return result;
 }
 
@@ -269,19 +301,32 @@ export async function completeQuestOfSession(db: SqlDb, clock: Clock, sessionId:
   const session = await getSession(db, sessionId);
   if (!session) return false;
   let changed = false;
+  const applied = await db.get<{ quest_progress_applied: number }>(
+    'SELECT quest_progress_applied FROM sessions WHERE id = ?',
+    [sessionId],
+  );
+  if (!applied || applied.quest_progress_applied !== 0) return false;
+  const minutes = Math.floor((session.focusedSec ?? 0) / 60);
   await db.transaction(async (tx) => {
     if (session.taskId) {
       const task = await getTask(tx, session.taskId);
-      if (task?.status === 'open') {
-        await completeTask(tx, task.id, toLocalDate(now), now);
-        changed = true;
-      }
+      if (!task || task.status !== 'open') return;
+      const step = contributeTracking(task.tracking.method, task.progress, task.tracking.target, minutes, task.tracking.items);
+      if (!step) return;
+      await setTaskProgress(tx, task.id, step.progress, step.done, toLocalDate(now), now);
+      changed = true;
     } else if (session.habitOccurrenceId) {
       const occurrence = await getOccurrence(tx, session.habitOccurrenceId);
-      if (occurrence?.status === 'pending') {
-        await completeOccurrence(tx, occurrence.id, now);
-        changed = true;
-      }
+      if (!occurrence || occurrence.status !== 'pending') return;
+      const habit = await getHabit(tx, occurrence.habitId);
+      if (!habit) return;
+      const step = contributeTracking(habit.tracking.method, occurrence.progress, habit.tracking.target, minutes, habit.tracking.items);
+      if (!step) return;
+      await setOccurrenceProgress(tx, occurrence.id, step.progress, step.done, now);
+      changed = true;
+    }
+    if (changed) {
+      await tx.run('UPDATE sessions SET quest_progress_applied = 1 WHERE id = ?', [sessionId]);
     }
   });
   if (changed) {
@@ -363,21 +408,24 @@ export async function getActiveBreak(db: SqlDb): Promise<ActiveBreak | null> {
 }
 
 /** A break is only a countdown stored in `app_state`: no session, no focus, no XP. */
-export async function startBreak(db: SqlDb, clock: Clock, durationSec: number): Promise<void> {
+export async function startBreak(db: SqlDb, clock: Clock, durationSec: number, kind?: BreakKind): Promise<void> {
   if (durationSec <= 0) throw new Error('A break needs a positive duration');
   await db.transaction(async (tx) => {
     if (await getActiveSession(tx)) throw new Error('Cannot start a break during a session');
-    await appStateRepo.set(tx, APP_STATE_KEYS.activeBreak, { startedAt: clock.now(), durationSec }, clock.now());
+    const value: ActiveBreak = kind ? { startedAt: clock.now(), durationSec, kind } : { startedAt: clock.now(), durationSec };
+    await appStateRepo.set(tx, APP_STATE_KEYS.activeBreak, value, clock.now());
     await appStateRepo.remove(tx, APP_STATE_KEYS.pendingSummarySessionId);
   });
   dataEvents.emit('sessions');
   await syncTimerNotifications(db, clock);
+  await syncBlockerQuietly(db, clock);
 }
 
 export async function endBreak(db: SqlDb, clock: Clock): Promise<void> {
   await appStateRepo.remove(db, APP_STATE_KEYS.activeBreak);
   dataEvents.emit('sessions');
   await syncTimerNotifications(db, clock);
+  await syncBlockerQuietly(db, clock);
 }
 
 export interface ManualSessionInput extends ManualEntryInput {
@@ -454,7 +502,7 @@ export type CorrectionResult =
  * Corrects the duration and/or the category of a finished session, atomically: audit row
  * (`session_corrections`, revision + 1, before/after), `is_corrected = 1` (the session leaves the
  * Mental axis), day segments recomputed, and an XP adjustment `session:<id>:r<revision>` so that
- * the session's total XP equals the XP of its new duration.
+ * the session's total XP equals the XP of its new duration, never more than the timer first paid.
  */
 export async function correctSession(
   db: SqlDb,
@@ -496,7 +544,9 @@ export async function correctSession(
     await deleteDaySegments(tx, sessionId);
     await insertDaySegments(tx, sessionId, plan.segments);
 
-    const delta = xpDelta(await xpForSession(tx, sessionId), plan.focusedSec);
+    // Capped at what the session first earned (`r0`): corrections never mint XP.
+    const recorded = (await listXpTransactions(tx, sessionId)).find((row) => row.sourceKey === `session:${sessionId}:r0`);
+    const delta = xpDelta(await xpForSession(tx, sessionId), plan.focusedSec, recorded?.amount ?? 0);
     if (delta !== 0) {
       await insertXpOnce(
         tx,

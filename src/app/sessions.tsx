@@ -1,5 +1,5 @@
-import { useRouter } from 'expo-router';
-import { useState } from 'react';
+import { type Href, useRouter } from 'expo-router';
+import { useCallback, useState } from 'react';
 import { ScrollView, StyleSheet, Text, View } from 'react-native';
 
 import { PRODUCT } from '../config/product';
@@ -11,6 +11,7 @@ import { FilterChips } from '../ui/components/FilterChips';
 import { Panel } from '../ui/components/Panel';
 import { SessionRow } from '../ui/components/SessionRow';
 import { colors, panelAlpha, space, type } from '../ui/theme/tokens';
+import { goBackOr } from '../ui/navigation/goBackOr';
 
 const SCOPE_OPTIONS = [
   { value: 'all', label: en.stats.scope.all },
@@ -24,6 +25,10 @@ export default function SessionHistoryScreen() {
   const [limit, setLimit] = useState<number>(PRODUCT.stats.historyPageSize);
   const [scope, setScope] = useState<StatsScope>('all');
   const history = useSessionHistory(limit, scope);
+  const openSession = useCallback(
+    (id: string) => router.push({ pathname: '/session/[id]/edit', params: { id } }),
+    [router],
+  );
 
   return (
     <ScrollView contentContainerStyle={styles.content}>
@@ -47,7 +52,7 @@ export default function SessionHistoryScreen() {
         ) : (
           history.items.map((item, index) => (
             <View key={item.id} style={index > 0 ? styles.divided : undefined}>
-              <SessionRow item={item} onPress={() => router.push({ pathname: '/session/[id]/edit', params: { id: item.id } })} />
+              <SessionRow item={item} onPress={openSession} />
             </View>
           ))
         )}
@@ -60,7 +65,7 @@ export default function SessionHistoryScreen() {
         ) : null}
       </Panel>
       <Button label={en.stats.add} onPress={() => router.push('/session/new')} />
-      <Button label={en.common.back} variant="ghost" onPress={() => router.back()} />
+      <Button label={en.common.back} variant="ghost" onPress={() => goBackOr(router, '/stats' as Href)} />
     </ScrollView>
   );
 }

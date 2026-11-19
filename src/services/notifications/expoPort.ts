@@ -12,13 +12,13 @@ import type {
 } from './port';
 
 /** Channel ids are stable: renaming one would orphan the user's per-channel system settings. */
-export const CHANNEL_IDS = { timer: 'timer', reminders: 'reminders' } as const;
+export const CHANNEL_IDS = { timer: 'timer', reminders: 'reminders', blocker: 'app-blocker-alerts' } as const;
 
-/** In the foreground the timer UI already reacts (haptic + summary): only reminders show a banner. */
+/** In the foreground the timer UI already reacts (haptic + summary): only reminders and App Blocker alerts show a banner. */
 export function showsForegroundBanner(kind: unknown): boolean {
   const known: NotificationKind | undefined =
-    kind === 'session-end' || kind === 'break-end' || kind === 'habit-reminder' ? kind : undefined;
-  return known === 'habit-reminder';
+    kind === 'session-end' || kind === 'break-end' || kind === 'habit-reminder' || kind === 'blocker' ? kind : undefined;
+  return known === 'habit-reminder' || known === 'blocker';
 }
 
 function toPermissionState(response: { granted: boolean; status: string }): PermissionState {
@@ -51,6 +51,10 @@ export const expoPort: NotificationsPort = {
         name: en.notifications.channelReminders,
         importance: AndroidImportance.DEFAULT,
       });
+      await Notifications.setNotificationChannelAsync(CHANNEL_IDS.blocker, {
+        name: en.blocker.notifications.channel,
+        importance: AndroidImportance.DEFAULT,
+      });
     }
   },
 
@@ -75,7 +79,7 @@ export const expoPort: NotificationsPort = {
         date: atMs,
         channelId: CHANNEL_IDS[content.channel],
         // The timer end is time-critical; without the exact-alarm permission Android falls back to best effort.
-        delivery: content.kind === 'habit-reminder' ? 'bestEffort' : 'alarmClock',
+        delivery: content.kind === 'habit-reminder' || content.kind === 'blocker' ? 'bestEffort' : 'alarmClock',
       },
     });
   },

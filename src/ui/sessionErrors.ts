@@ -25,10 +25,3 @@ export function editErrorText(error: string): string {
       return errors.failed;
   }
 }
-
-/** Whole minutes typed by the user; null when it is not a plain positive integer. */
-export function parseMinutes(text: string): number | null {
-  const trimmed = text.trim();
-  if (!/^\d{1,4}$/.test(trimmed)) return null;
-  return Number(trimmed);
-}

@@ -2,9 +2,11 @@ import MaterialCommunityIcons from '@expo/vector-icons/MaterialCommunityIcons';
 import { useEffect, useRef, useState } from 'react';
 import { Animated, Easing, Pressable, StyleSheet, Text, View } from 'react-native';
 
-import type { QuestRow as QuestRowModel } from '../../domain/quests';
+import { isQuestComplete, type QuestRow as QuestRowModel } from '../../domain/quests';
 import { en } from '../../i18n/en';
 import { playCheckHaptic } from '../../services/feedback';
+import { withAlpha } from '../theme/color';
+import { useTheme } from '../theme/ThemeProvider';
 import { border, colors, space, touch, type } from '../theme/tokens';
 import { HabitBadge } from './HabitBadge';
 
@@ -26,7 +28,7 @@ interface Props {
 }
 
 export function isQuestRowDone(row: QuestRowModel): boolean {
-  return row.kind === 'task' ? row.task.status === 'done' : row.occurrence.status === 'done';
+  return isQuestComplete(row);
 }
 
 /** Round checkbox: the fill pops in with a bounce, a ring ripples out and the check fades in. */
@@ -52,7 +54,7 @@ function CheckCircle({ checked, onPress, label }: { checked: boolean; onPress: (
       onPress={onPress}
       hitSlop={(touch.min - BOX) / 2}
       accessibilityRole="checkbox"
-      accessibilityState={{ checked }}
+      aria-checked={checked}
       accessibilityLabel={label}
       style={styles.box}
     >
@@ -119,6 +121,7 @@ function StrikeTitle({ title, done }: { title: string; done: boolean }) {
 }
 
 export function QuestRow({ row, info, infoTone = 'muted', onToggleComplete, onStart, onOpen, onLongPress, separated }: Props) {
+  const { colors: theme } = useTheme();
   const done = isQuestRowDone(row);
   // Optimistic: the check animates on tap, before the write lands; the stored state wins afterwards.
   const [optimistic, setOptimistic] = useState<{ from: boolean; value: boolean } | null>(null);
@@ -155,7 +158,7 @@ export function QuestRow({ row, info, infoTone = 'muted', onToggleComplete, onSt
       </Pressable>
       {onStart && !shown ? (
         <Pressable onPress={onStart} hitSlop={8} accessibilityRole="button" accessibilityLabel={`${en.quests.start}: ${title}`}>
-          <MaterialCommunityIcons name="play-circle-outline" size={28} color={colors.actionBright} />
+          <MaterialCommunityIcons name="play-circle-outline" size={28} color={theme.actionBright} />
         </Pressable>
       ) : null}
     </View>
@@ -194,7 +197,7 @@ const styles = StyleSheet.create({
     backgroundColor: colors.action,
     alignItems: 'center',
     justifyContent: 'center',
-    boxShadow: '0 0 10px rgba(76,155,255,0.7)',
+    boxShadow: `0 0 10px ${withAlpha(colors.borderStrong, 0.7)}`,
   },
   ripple: {
     position: 'absolute',

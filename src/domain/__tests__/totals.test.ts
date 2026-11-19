@@ -4,6 +4,7 @@ import {
   goalProgress,
   headerTotals,
   liveFocusOnDate,
+  focusPeriodChangePercent,
   sumFocusRange,
   weekRange,
 } from '../totals';
@@ -19,6 +20,15 @@ const daily: DailyGoalVersion[] = [
   { weekday: 7, effectiveFrom: d('2026-10-01'), goalMin: null, isRest: true },
 ];
 const weekly: WeeklyGoalVersion[] = [{ effectiveFrom: d('2026-09-28'), goalMin: 660 }];
+
+describe('focusPeriodChangePercent', () => {
+  it('floors the percent vs the prior period', () => {
+    expect(focusPeriodChangePercent(118, 100)).toBe(18);
+    expect(focusPeriodChangePercent(50, 100)).toBe(-50);
+    expect(focusPeriodChangePercent(0, 0)).toBe(0);
+    expect(focusPeriodChangePercent(3600, 0)).toBeNull();
+  });
+});
 
 describe('buildFocusByDay / sumFocusRange', () => {
   it('sums duplicate days and ranges inclusively', () => {

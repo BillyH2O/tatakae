@@ -85,6 +85,13 @@ export function firstDayOfMonth(date: LocalDate): LocalDate {
   return format(y, m, 1);
 }
 
+/** First day of the calendar month `months` after the month containing `date`. */
+export function addMonths(date: LocalDate, months: number): LocalDate {
+  const { y, m } = parseLocalDate(firstDayOfMonth(date));
+  const shifted = new Date(Date.UTC(y, m - 1 + months, 1));
+  return format(shifted.getUTCFullYear(), shifted.getUTCMonth() + 1, 1);
+}
+
 export function lastDayOfMonth(date: LocalDate): LocalDate {
   const { y, m } = parseLocalDate(date);
   return format(y, m, new Date(Date.UTC(y, m, 0)).getUTCDate());

@@ -19,6 +19,7 @@ import {
 } from '../../db/repositories';
 import type { SqlDb } from '../../db/SqlDb';
 import { localInstant, planDemoData } from '../../domain/demoData';
+import { createRng } from '../../domain/random';
 import { defaultDailyGoalDrafts } from '../../domain/onboardingGoals';
 import { splitIntervalsByLocalDay } from '../../domain/time/splitByDay';
 import { addDays, toLocalDate } from '../../domain/time/localDate';
@@ -29,6 +30,7 @@ import { dataEvents } from '../dataEvents';
 import type { IdGenerator } from '../ids';
 import { completeOnboarding, defaultOnboardingWeeklyGoalMin } from '../profileService';
 import { ensureOccurrenceHorizon } from '../questService';
+import { seedDemoCompetence, seedDemoJournal } from './seedDemoExtras';
 
 export interface SeedDemoOptions {
   /** Name of the database file `db` is connected to. Anything but the demo file is refused. */
@@ -39,7 +41,8 @@ export interface SeedDemoOptions {
 
 /**
  * Replaces the content of the **demo** database with a random multi-week history (profile, goals,
- * categories, sessions with pauses/ratings/XP, one session across midnight, habits, tasks). Refuses
+ * categories, sessions with pauses/ratings/XP, one session across midnight, habits, tasks, journal days,
+ * skill categories with objectives and steps). Refuses
  * to run on any other database, so real data can never be touched.
  */
 export async function seedDemo(db: SqlDb, clock: Clock, newId: IdGenerator, options: SeedDemoOptions): Promise<void> {
@@ -183,7 +186,13 @@ export async function seedDemo(db: SqlDb, clock: Clock, newId: IdGenerator, opti
     await appStateRepo.set(tx, APP_STATE_KEYS.demoSeededAt, now, now);
   });
 
-  dataEvents.emit('profile', 'goals', 'categories', 'settings', 'sessions', 'quests', 'xp', 'wallet');
+  // Journal and Competence too, so every feature has something to show. Own generator so the
+  // focus history above stays identical for a given seed.
+  const extras = createRng((options.seed ?? now) + 1);
+  await seedDemoJournal(db, extras, today);
+  await seedDemoCompetence(db, extras, newId, startMs);
+
+  dataEvents.emit('profile', 'goals', 'categories', 'settings', 'sessions', 'quests', 'xp', 'wallet', 'journal', 'why');
 }
 
 /** True when the demo file is missing generated history (first open, interrupted seed, or cleared storage). */

@@ -8,9 +8,23 @@ import { radius } from '../theme/tokens';
 
 export type IconName = ComponentProps<typeof MaterialCommunityIcons>['name'];
 
-/** The habit's icon in its color, on a soft tinted tile. Unknown values fall back to the default look. */
-export function HabitBadge({ icon, color, size = 32 }: { icon: string; color: string; size?: number }) {
-  const style = resolveHabitStyle({ icon, color });
+/**
+ * The habit's icon in its color, on a soft tinted tile. Unknown values fall back to the default look.
+ * `exact` keeps a category's own palette instead of that habit fallback.
+ */
+export function HabitBadge({
+  icon,
+  color,
+  size = 32,
+  exact = false,
+}: {
+  icon: string;
+  color: string;
+  size?: number;
+  exact?: boolean;
+}) {
+  const fallback = resolveHabitStyle({ icon, color });
+  const style = exact ? { icon: icon || fallback.icon, color: color || fallback.color } : fallback;
   return (
     <View
       style={[

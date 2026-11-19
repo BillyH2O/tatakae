@@ -1,6 +1,7 @@
 import { maskFromWeekdays } from '../habits';
 import { habitReminderKey, isoToExpoWeekday, parseReminderTime, planHabitReminders } from '../notifications';
 import { asLocalDate } from '../time/localDate';
+import { resolveTracking } from '../tracking';
 import type { Habit, IsoWeekday } from '../types';
 
 function habit(partial: Partial<Habit> & { id: string }): Habit {
@@ -12,8 +13,10 @@ function habit(partial: Partial<Habit> & { id: string }): Habit {
     weekdaysMask: maskFromWeekdays([1, 3, 5]),
     reminderTime: '08:30',
     status: 'active',
+    polarity: 'build',
     startLocalDate: asLocalDate('2026-10-01'),
     archivedLocalDate: null,
+    tracking: resolveTracking({}),
     createdAt: 1,
     updatedAt: 1,
     ...partial,

@@ -5,7 +5,28 @@ import { addDays, firstDayOfMonth, lastDayOfMonth, toLocalDate, weekStart } from
 import { type FocusByDay, sumFocusRange } from './totals';
 import type { DailyGoalVersion, LocalDate, WeeklyGoalVersion } from './types';
 
-export type StatsPeriod = 'week' | 'month';
+export type StatsPeriod = 'day' | 'week' | 'month';
+
+/** Which block of charts Stats shows under the shared form / regularity / domain sections. */
+export type StatsViewMode = 'summary' | 'pomodoro' | 'habits' | 'screen';
+
+/** "screen" holds screen time and the blocker together; old "blocker" links land there. */
+export function parseStatsMode(value: string | undefined): StatsViewMode {
+  if (value === 'blocker') return 'screen';
+  return value === 'pomodoro' || value === 'habits' || value === 'screen' ? value : 'summary';
+}
+
+/** Pomodoro chart: one view at a time, histogram or the GitHub-style grid. */
+export type StatsChartView = 'histogram' | 'grid';
+
+export function parseStatsChart(value: string | undefined): StatsChartView {
+  return value === 'grid' ? 'grid' : 'histogram';
+}
+
+/** Habits chart: the per-habit grids by default, or one stacked chart of habits done per day. */
+export function parseHabitChart(value: string | undefined): StatsChartView {
+  return value === 'histogram' ? 'histogram' : 'grid';
+}
 
 /** Which sessions the Stats data covers: everything, only habit sessions, or the rest (tasks and free sessions). */
 export type StatsScope = 'all' | 'habits' | 'other';
@@ -26,14 +47,21 @@ export interface PeriodRange {
 }
 
 export function parsePeriod(value: string | undefined): StatsPeriod {
-  return value === 'month' ? 'month' : 'week';
+  if (value === 'day' || value === 'month') return value;
+  return 'week';
 }
 
-/** Week (Monday → Sunday) or calendar month containing `anchor`. */
+/** The selected day, its week (Monday → Sunday), or its calendar month. */
 export function periodRange(period: StatsPeriod, anchor: LocalDate): PeriodRange {
+  if (period === 'day') return { period, from: anchor, to: anchor };
   if (period === 'month') return { period, from: firstDayOfMonth(anchor), to: lastDayOfMonth(anchor) };
   const from = weekStart(anchor);
   return { period, from, to: addDays(from, 6) };
+}
+
+/** The period immediately before `range` (same length and granularity). */
+export function previousPeriodRange(range: PeriodRange): PeriodRange {
+  return periodRange(range.period, shiftAnchor(range.period, range.from, -1));
 }
 
 /** Anchor of the previous (−1) or next (+1) period. */
@@ -42,7 +70,32 @@ export function shiftAnchor(period: StatsPeriod, anchor: LocalDate, delta: -1 | 
   return delta < 0 ? addDays(range.from, -1) : addDays(range.to, 1);
 }
 
+/**
+ * Moves the selected day by one period. Lands on today when the destination period contains it,
+ * otherwise on the same weekday (week) or the first of the month.
+ */
+export function shiftSelected(period: StatsPeriod, date: LocalDate, delta: -1 | 1, today: LocalDate): LocalDate {
+  const moved =
+    period === 'day'
+      ? addDays(date, delta)
+      : period === 'week'
+        ? addDays(date, delta * 7)
+        : addDays(delta < 0 ? firstDayOfMonth(date) : lastDayOfMonth(date), delta);
+  const range = periodRange(period, moved);
+  if (containsDate(range, today)) return today;
+  if (period === 'month') return firstDayOfMonth(moved);
+  return moved;
+}
+
 export const containsDate = (range: PeriodRange, date: LocalDate): boolean => date >= range.from && date <= range.to;
+
+/** 0 for the period containing today, -1 for the one just before, else null (named by its dates). */
+export function relativePeriod(period: StatsPeriod, selected: LocalDate, today: LocalDate): 0 | -1 | null {
+  const from = periodRange(period, selected).from;
+  if (from === periodRange(period, today).from) return 0;
+  if (from === periodRange(period, shiftAnchor(period, today, -1)).from) return -1;
+  return null;
+}
 
 /** The visible period is the one containing today (no "next" beyond it is useful, but allowed). */
 export const isCurrentPeriod = (range: PeriodRange, today: LocalDate): boolean => containsDate(range, today);

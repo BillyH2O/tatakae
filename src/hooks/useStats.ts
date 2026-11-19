@@ -12,8 +12,14 @@ import {
   listWeeklyGoalVersions,
 } from '../db/repositories';
 import type { SqlDb } from '../db/SqlDb';
-import { PRODUCT } from '../config/product';
-import { type HabitHeatCell, type HabitRegularity, habitRegularity, habitRegularityGrid } from '../domain/habits';
+import {
+  habitDisplayRange,
+  type HabitHeatCell,
+  habitPeriodGrid,
+  type HabitRegularity,
+  habitRegularity,
+  habitRegularityAsOf,
+} from '../domain/habits';
 import {
   type GoalContext,
   type HeatmapCell,
@@ -90,7 +96,7 @@ export function useStatsView(range: PeriodRange, today: LocalDate, scope: StatsS
     [range.from, range.to, scope],
   );
   const categoryRows = useQuery(['sessions'], categoryFetcher).data;
-  const categories = useQuery(['categories'], loadAllCategories).data;
+  const categories = useQuery(['categories'], loadAllCategories, 'categories:withArchived').data;
 
   return useMemo(() => {
     if (!byDay || !goals || !sessions || !categoryRows || !categories || active === undefined) return undefined;
@@ -125,19 +131,28 @@ async function loadHabitOccurrences(db: SqlDb, from: LocalDate, to: LocalDate) {
   return { habits, occurrences };
 }
 
-/** One GitHub-style regularity grid per active habit (the last 18 weeks), with its totals and streaks. */
-export function useHabitRegularity(today: LocalDate): HabitRegularityView[] | undefined {
-  const { from, to } = heatmapRange(today);
-  const fetcher = useCallback((db: SqlDb) => loadHabitOccurrences(db, from, to), [from, to]);
+/**
+ * One regularity grid per habit over the selected period (a day shows its week), with the period's
+ * totals and best streak. The current streak is the one at the end of the period (or today), read on
+ * a longer history so a short period does not cut it.
+ */
+export function useHabitRegularity(today: LocalDate, range: PeriodRange): HabitRegularityView[] | undefined {
+  const { from, to } = habitDisplayRange(range);
+  const asOf = to < today ? to : today;
+  const historyFrom = heatmapRange(asOf).from;
+  const loadFrom = historyFrom < from ? historyFrom : from;
+  const fetcher = useCallback((db: SqlDb) => loadHabitOccurrences(db, loadFrom, to), [loadFrom, to]);
   const data = useQuery(['quests'], fetcher).data;
   return useMemo(() => {
     if (!data) return undefined;
     return data.habits.map((habit) => {
       const own = data.occurrences.filter((occurrence) => occurrence.habitId === habit.id);
-      const grid = habitRegularityGrid(habit, own, today, PRODUCT.stats.heatmapWeeks);
-      return { habit, grid, stats: habitRegularity(grid) };
+      const grid = habitPeriodGrid(habit, own, from, to, today);
+      const period = habitRegularity(grid);
+      const currentStreak = habitRegularityAsOf(habit, own, asOf).currentStreak;
+      return { habit, grid, stats: { ...period, currentStreak } };
     });
-  }, [data, today]);
+  }, [data, from, to, asOf, today]);
 }
 
 /** The 18-week regularity grid (same day states and colors as the Home calendar). */

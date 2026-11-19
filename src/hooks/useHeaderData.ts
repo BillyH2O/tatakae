@@ -18,6 +18,12 @@ export interface HeaderData {
   displayName: string | null;
   avatarUri: string | null;
   level: number;
+  /** XP accumulated inside the current level. */
+  xpIntoLevel: number;
+  /** XP required to finish the current level. */
+  xpForNext: number;
+  /** 0..1 progress inside the current level. */
+  levelProgress: number;
   crystals: number;
   totals: HeaderTotals;
 }
@@ -36,10 +42,14 @@ export function useHeaderData(today: LocalDate): HeaderData | undefined {
       return undefined;
     }
     const current = profile.data ?? null;
+    const xpProgress = levelFromXp(xp.data);
     return {
       displayName: current?.displayName ?? null,
       avatarUri: current?.avatarUri ?? null,
-      level: levelFromXp(xp.data).level,
+      level: xpProgress.level,
+      xpIntoLevel: xpProgress.xpIntoLevel,
+      xpForNext: xpProgress.xpForNext,
+      levelProgress: xpProgress.progress,
       crystals,
       totals: headerTotals({
         today,

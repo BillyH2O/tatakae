@@ -1,83 +1,121 @@
-import MaterialCommunityIcons from '@expo/vector-icons/MaterialCommunityIcons';
 import { usePathname, useRouter } from 'expo-router';
-import type { ComponentProps } from 'react';
-import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { Pressable, StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { en } from '../../i18n/en';
-import { border, colors, glow, panel, radius, space, touch, type } from '../theme/tokens';
+import { playUiEffect } from '../audio/playUiEffect';
+import { touchAmbientPlayback } from '../../services/ambientPlayback';
+import { useTheme } from '../theme/ThemeProvider';
+import { tabBarUi } from '../theme/tokens';
+import { TourAnchor } from '../tour/tourAnchors';
+import { FrostBlur, frostTint } from './Frost';
+import { tabForPath, type TabPath } from './tabBarPaths';
+import { TabIcon, type TabIconName } from './TabIcon';
 
-type IconName = ComponentProps<typeof MaterialCommunityIcons>['name'];
-type TabPath = '/' | '/quests' | '/stats' | '/profile';
+export { isMainTabPath, tabForPath } from './tabBarPaths';
 
-const TABS: readonly { path: TabPath; label: string; icon: IconName; iconActive: IconName }[] = [
-  { path: '/', label: en.tabs.home, icon: 'home-outline', iconActive: 'home' },
-  { path: '/quests', label: en.tabs.quests, icon: 'clipboard-text-outline', iconActive: 'clipboard-text' },
-  { path: '/stats', label: en.tabs.stats, icon: 'chart-bar', iconActive: 'chart-bar' },
-  { path: '/profile', label: en.tabs.profile, icon: 'account-outline', iconActive: 'account' },
+export const TABS: readonly { path: TabPath; label: string; icon: TabIconName; large?: boolean }[] = [
+  { path: '/', label: en.tabs.home, icon: 'accueil' },
+  { path: '/stats', label: en.tabs.stats, icon: 'profil', large: true },
+  { path: '/training', label: en.tabs.training, icon: 'aventure', large: true },
+  { path: '/leaderboard', label: en.tabs.leaderboard, icon: 'classement' },
+  { path: '/profile', label: en.tabs.profile, icon: 'reglages' },
 ];
 
-const TAB_BAR_ALPHA = 0.9;
-
-/** Tab owning a route, so the bar stays meaningful on pushed screens (focus, settings, forms). */
-export function tabForPath(pathname: string): TabPath {
-  if (pathname.startsWith('/quest')) return '/quests';
-  if (pathname.startsWith('/stats') || pathname.startsWith('/session')) return '/stats';
-  if (pathname.startsWith('/profile') || pathname.startsWith('/settings')) return '/profile';
-  return '/';
-}
-
-/** Four tabs in a floating card, shown on every screen; the active one is bright, with an underline. */
+/** Navigates the app; the bar itself is `TabBarView`. */
 export function TabBar() {
   const pathname = usePathname();
   const router = useRouter();
   const insets = useSafeAreaInsets();
-  const current = tabForPath(pathname);
+  return (
+    // The guided tour spotlights the whole bar in one step.
+    <TourAnchor id="tabs">
+      <TabBarView
+        current={tabForPath(pathname)}
+        bottomInset={insets.bottom}
+        onSelect={(path) => {
+          playUiEffect('tab');
+          void touchAmbientPlayback();
+          if (pathname !== path) router.navigate(path);
+        }}
+      />
+    </TourAnchor>
+  );
+}
+
+export type TabBarViewProps = {
+  current: TabPath;
+  bottomInset: number;
+  onSelect: (path: TabPath) => void;
+  /** Frosted-glass bar over a blur of what sits behind. */
+  frost?: boolean;
+};
+
+/** Five icon tabs. The active one is slightly larger. */
+export function TabBarView({ current, bottomInset, onSelect, frost = false }: TabBarViewProps) {
+  const { palette, colors } = useTheme();
+  const active = palette.secondary;
 
   return (
-    <View style={[styles.outer, { paddingBottom: Math.max(insets.bottom, space.sm) }]}>
-      <View style={styles.card} role="tablist">
-        {TABS.map((tab) => {
-          const focused = tab.path === current;
-          const color = focused ? colors.actionBright : colors.textMuted;
-          return (
-            <Pressable
-              key={tab.path}
-              onPress={() => {
-                if (pathname !== tab.path) router.navigate(tab.path);
-              }}
-              style={styles.tab}
-              role="tab"
-              aria-selected={focused}
-              aria-label={tab.label}
-            >
-              <MaterialCommunityIcons name={focused ? tab.iconActive : tab.icon} size={26} color={color} />
-              <Text style={[styles.label, { color }, focused && styles.labelActive]} numberOfLines={1}>
-                {tab.label}
-              </Text>
-              <View style={[styles.indicator, focused && styles.indicatorActive]} />
-            </Pressable>
-          );
-        })}
-      </View>
+    <View
+      style={[
+        styles.bar,
+        {
+          paddingBottom: Math.max(bottomInset, tabBarUi.paddingBottomMin),
+          backgroundColor: frost ? frostTint(colors.bg) : colors.bg,
+          borderTopColor: colors.border,
+        },
+      ]}
+      role="tablist"
+    >
+      {frost ? <FrostBlur /> : null}
+      {TABS.map((tab) => {
+        const focused = tab.path === current;
+        const color = focused ? active : colors.textMuted;
+        return (
+          <Pressable
+            key={tab.path}
+            onPress={() => onSelect(tab.path)}
+            style={({ pressed }) => [styles.tab, pressed && styles.pressed]}
+            role="tab"
+            aria-selected={focused}
+            aria-label={tab.label}
+          >
+            <View style={styles.glyph}>
+              <TabIcon
+                name={tab.icon}
+                size={(focused ? tabBarUi.iconFocused : tabBarUi.icon) * (tab.large ? tabBarUi.iconLargeScale : 1)}
+                color={color}
+                glow={focused ? active : undefined}
+              />
+            </View>
+          </Pressable>
+        );
+      })}
     </View>
   );
 }
 
 const styles = StyleSheet.create({
-  outer: { paddingHorizontal: space.md, paddingTop: space.xs },
-  card: {
+  bar: {
     flexDirection: 'row',
-    backgroundColor: panel(TAB_BAR_ALPHA),
-    borderWidth: border.thin,
-    borderColor: colors.border,
-    borderRadius: radius.lg,
-    boxShadow: glow,
-    paddingTop: space.sm,
+    borderTopWidth: tabBarUi.borderWidth,
+    paddingTop: tabBarUi.paddingTop,
+    overflow: 'visible',
   },
-  tab: { flex: 1, alignItems: 'center', justifyContent: 'center', minHeight: touch.min + space.md, gap: 2 },
-  label: { ...type.label, fontWeight: '500' },
-  labelActive: { fontWeight: '700' },
-  indicator: { marginTop: 4, height: 3, width: 44, borderRadius: 2, backgroundColor: 'transparent' },
-  indicatorActive: { backgroundColor: colors.actionBright, boxShadow: '0 0 8px rgba(76,155,255,0.8)' },
+  tab: {
+    flex: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
+    minHeight: tabBarUi.minHeight,
+    overflow: 'visible',
+  },
+  pressed: {
+    opacity: 0.72,
+  },
+  glyph: {
+    alignItems: 'center',
+    justifyContent: 'center',
+    overflow: 'visible',
+  },
 });

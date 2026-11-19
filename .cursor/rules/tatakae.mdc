@@ -18,6 +18,6 @@ Navigation : **`docs/AGENT_MAP.md`** (task → files + doc sections). Read `docs
 - Temps : `Clock` injecté, pas de `Date.now()` dans app/services. IDs : `newId`.
 - Totaux : une source (`useFocusTotals` / domaine) ; pas de SQL dans `src/app/` ni `src/ui/`.
 - Blocage : UI « bloqué/actif » seulement si natif confirmé ; sinon « Blocage non disponible dans cette version ». Jamais simuler le natif.
-- Pas d'écran temps d'écran, pas de boutique cristaux, démo = base séparée uniquement.
+- Temps d'écran : mesuré seulement sur Android (accès à l'usage, stocké par jour et par appli) ; iOS = rapport dessiné par l'extension DeviceActivityReport, jamais lu par l'app. Ailleurs « — », jamais estimé. Pas de cristaux liés au temps d'écran, pas de boutique cristaux, démo = base séparée uniquement.
 - Paquets Expo : `npx expo install` ; doc SDK 58 avant nouvelle API Expo.
 - Avant de conclure : `npm run check` vert.

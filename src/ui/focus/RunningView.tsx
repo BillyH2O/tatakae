@@ -1,41 +1,36 @@
-import MaterialCommunityIcons from '@expo/vector-icons/MaterialCommunityIcons';
 import { activateKeepAwakeAsync, deactivateKeepAwake } from 'expo-keep-awake';
-import { useCallback, useEffect, useState } from 'react';
-import { ScrollView, StyleSheet, Text, View } from 'react-native';
+import { useCallback, useEffect, useState, useSyncExternalStore } from 'react';
+import { StyleSheet, Text, View } from 'react-native';
 
-import { deadline, canDiscard, timerView } from '../../domain/timer/machine';
-import type { StopReason } from '../../domain/types';
-import { PRODUCT } from '../../config/product';
 import type { SqlDb } from '../../db/SqlDb';
+import { canDiscard, secondsAnchor, timerView } from '../../domain/timer/machine';
 import type { ActiveSessionState } from '../../hooks/useActiveSession';
 import { useDb } from '../../hooks/useDb';
 import { useNow } from '../../hooks/useNow';
 import { useQuery } from '../../hooks/useQuery';
 import { useSingleFlight } from '../../hooks/useSingleFlight';
-import { en, formatClock, formatDuration } from '../../i18n/en';
+import { en, formatClock, formatTimeOfDay } from '../../i18n/en';
 import { systemClock } from '../../services/clock';
-import { playSessionEndHaptic } from '../../services/feedback';
 import { newId } from '../../services/ids';
-import {
-  finishSession,
-  loadQuestTarget,
-  pauseSession,
-  resumeSession,
-} from '../../services/sessionService';
+import { getPomodoroCycle } from '../../services/pomodoroService';
+import { finishSession, loadQuestTarget, pauseSession, resumeSession } from '../../services/sessionService';
+import { touchAmbientPlayback } from '../../services/ambientPlayback';
 import { getTimerSettings } from '../../services/settingsService';
-import { Button } from '../components/Button';
-import { Chip } from '../components/Chip';
-import { ConfirmDialog } from '../components/ConfirmDialog';
-import { Panel } from '../components/Panel';
-import { QuestCard } from '../components/QuestCard';
-import { TimerRing } from '../components/TimerRing';
-import { listCategories } from '../../db/repositories';
-import { colors, panelAlpha, space, type } from '../theme/tokens';
+import { playUiEffect } from '../audio/playUiEffect';
+import { focusBlockingLabel } from '../blocker/blockerText';
+import { useBlockerOverview } from '../blocker/useBlockerOverview';
+import { RoundIconButton } from '../components/RoundIconButton';
+import { useTheme } from '../theme/ThemeProvider';
+import { rpgFont, space, type } from '../theme/tokens';
+import { ChronoDial } from './running/ChronoDial';
+import { ChronoDigits, chronoLine, ChronoReadouts, OrnamentLabel, StarDivider } from './running/ChronoParts';
+import { CycleBubbles } from './running/CycleBubbles';
+import { ConfirmSessionMenu, PauseMenu } from './running/PauseMenu';
+import { sessionMusicOn, setFocusPauseDim, setSessionMusicOn, subscribeSessionMusic } from './sessionChrome';
 
-const TICK_MS = 250;
 const KEEP_AWAKE_TAG = 'tatakae-focus-session';
-const REASONS = PRODUCT.timer.stopReasons;
-
+const MS_PER_SEC = 1000;
+const DIAL_MAX = 440;
 interface Props {
   state: ActiveSessionState;
   /** True when the screen was opened for another quest while this session is running. */
@@ -44,12 +39,15 @@ interface Props {
 
 export function RunningView({ state, showAlreadyRunning }: Props) {
   const db = useDb();
+  const { colors: theme, palette } = useTheme();
   const { session, pauses } = state;
-  const now = useNow(TICK_MS);
+  // One render per displayed second, right after the digits change.
+  const now = useNow(MS_PER_SEC, true, secondsAnchor(session, pauses));
   const [busy, run] = useSingleFlight();
-  const [finishOpen, setFinishOpen] = useState(false);
   const [discardOpen, setDiscardOpen] = useState(false);
-  const [reason, setReason] = useState<StopReason | null>(null);
+  const [menuOpen, setMenuOpen] = useState(session.status === 'paused');
+  const musicOn = useSyncExternalStore(subscribeSessionMusic, sessionMusicOn, sessionMusicOn);
+  const [stage, setStage] = useState({ width: 0, height: 0 });
 
   const questFetcher = useCallback(
     (conn: SqlDb) =>
@@ -57,10 +55,35 @@ export function RunningView({ state, showAlreadyRunning }: Props) {
     [session.taskId, session.habitOccurrenceId],
   );
   const quest = useQuery(['quests'], questFetcher).data ?? null;
-  const categories = useQuery(['categories'], listCategories).data;
-  const categoryName =
-    categories?.find((category) => category.id === session.categoryId)?.name ?? en.focus.prepare.uncategorized;
+  const cycle = useQuery(['sessions'], getPomodoroCycle).data ?? null;
+  const inCycle = cycle !== null && cycle.currentSessionId === session.id;
   const keepScreenOn = useQuery(['settings'], getTimerSettings).data?.keepScreenOn ?? false;
+  // Derived from the native state only: "active" is never shown without the system's confirmation.
+  const blockingLabel = focusBlockingLabel(useBlockerOverview().data, session.id);
+
+  const paused = session.status === 'paused';
+  const view = timerView(session, pauses, now);
+  const isCountdown = session.mode === 'countdown' && session.plannedSec !== null;
+  const shown = isCountdown ? (view.remainingSec ?? 0) : view.focusedSec;
+  const tooShort = canDiscard(view.focusedSec);
+  const title = quest ? quest.title : en.focus.freeSession;
+  const timeLabel = formatClock(shown);
+  const caption = isCountdown ? en.focus.running.timeRemaining : en.focus.running.elapsed;
+  const modeLabel = isCountdown
+    ? en.focus.running.countdownLabel(Math.round((session.plannedSec ?? 0) / 60))
+    : en.focus.running.stopwatchLabel;
+  const line = chronoLine(palette);
+  const dialSize = Math.min(DIAL_MAX, stage.width, stage.height);
+  const readouts = isCountdown
+    ? [
+        { label: en.focus.running.focused, value: formatClock(view.focusedSec) },
+        { label: en.focus.running.progress, value: `${Math.floor((view.progress ?? 0) * 100)}%` },
+        { label: en.focus.running.endsAt, value: formatTimeOfDay(now + (view.remainingSec ?? 0) * MS_PER_SEC) },
+      ]
+    : [
+        { label: en.focus.running.started, value: formatTimeOfDay(session.startedAt) },
+        { label: en.focus.running.pauses, value: String(pauses.length) },
+      ];
 
   useEffect(() => {
     if (!keepScreenOn) return undefined;
@@ -70,173 +93,172 @@ export function RunningView({ state, showAlreadyRunning }: Props) {
     };
   }, [keepScreenOn]);
 
-  const paused = session.status === 'paused';
-  const view = timerView(session, pauses, now);
-  const isCountdown = session.mode === 'countdown';
-  const shown = isCountdown ? (view.remainingSec ?? 0) : view.focusedSec;
-  const end = !paused ? deadline(session, pauses) : null;
-  const beforeDeadline = isCountdown && !(end !== null && now >= end);
-  const tooShort = canDiscard(view.focusedSec);
-  const modeLabel = isCountdown
-    ? en.focus.running.countdownLabel(Math.round((session.plannedSec ?? 0) / 60))
-    : en.focus.running.stopwatchLabel;
+  useEffect(() => {
+    setFocusPauseDim(paused);
+    return () => setFocusPauseDim(false);
+  }, [paused]);
 
-  const finish = (options: { reason?: StopReason | null } = {}) =>
+  const abandonSession = () =>
     run(async () => {
-      await finishSession(db, systemClock, newId, session.id, options);
-      playSessionEndHaptic();
-      setFinishOpen(false);
-      setReason(null);
+      // Under 1 min: nothing is counted (auto-discarded). At 1 min+: stop early and save focus.
+      await finishSession(
+        db,
+        systemClock,
+        newId,
+        session.id,
+        tooShort ? { discard: true } : { reason: 'interrupted' },
+      );
+      setDiscardOpen(false);
+      setMenuOpen(false);
     });
 
-  const onFinishPress = () => {
-    // A countdown stopped before its deadline asks first (with an optional reason).
-    if (beforeDeadline) setFinishOpen(true);
-    else void finish();
+  /** The menu is the pause: opening it stops the clock, leaving it (any way but Abandon) restarts it. */
+  const openMenu = () => {
+    if (paused) {
+      playUiEffect('popup');
+      setMenuOpen(true);
+      return;
+    }
+    playUiEffect('pomodoroPause');
+    // Open at once; the DB write and the notification / blocker sync finish behind the menu.
+    setMenuOpen(true);
+    void run(() => pauseSession(db, systemClock, newId, session.id));
   };
 
-  const discard = () =>
-    run(async () => {
-      await finishSession(db, systemClock, newId, session.id, { discard: true });
-      setDiscardOpen(false);
-    });
+  const resume = () => {
+    setMenuOpen(false);
+    setDiscardOpen(false);
+    // Idempotent: a session that is already running stays as it is.
+    void run(() => resumeSession(db, systemClock, session.id));
+  };
+
+  const toggleMusic = () => {
+    const next = !musicOn;
+    setSessionMusicOn(next);
+    if (next) void touchAmbientPlayback();
+  };
 
   return (
-    <ScrollView contentContainerStyle={styles.content}>
-      <Text style={styles.title} accessibilityRole="header">
-        {en.focus.title}
-      </Text>
-      {showAlreadyRunning ? <Text style={styles.notice}>{en.focus.prepare.alreadyActive}</Text> : null}
+    <View style={styles.root}>
+      {showAlreadyRunning ? <Text style={[styles.notice, { color: theme.warning }]}>{en.focus.prepare.alreadyActive}</Text> : null}
 
-      <QuestCard
-        title={quest ? quest.title : en.focus.freeSession}
-        subtitle={categoryName}
-      />
-
-      <View style={styles.ringWrap}>
-        <TimerRing progress={view.progress}>
-          <Text
-            style={styles.time}
-            maxFontSizeMultiplier={1.2}
-            accessibilityLabel={en.focus.running.timerA11y(formatDuration(shown))}
-          >
-            {formatClock(shown)}
+      <View style={styles.header}>
+        <View style={styles.tool}>
+          <RoundIconButton
+            tone="glass"
+            icon={musicOn ? 'music-note' : 'music-off'}
+            label={musicOn ? en.focus.running.musicOn : en.focus.running.musicOff}
+            onPress={toggleMusic}
+          />
+        </View>
+        <View style={styles.headerCopy}>
+          <OrnamentLabel label={inCycle ? en.focus.running.cycleHeading : en.focus.running.heading} />
+          <Text style={[styles.quest, { color: theme.text }]} numberOfLines={2} accessibilityRole="header">
+            {title}
           </Text>
-          <Text style={styles.mode}>{paused ? en.focus.running.paused : modeLabel}</Text>
-        </TimerRing>
-      </View>
-
-      <Panel alpha={panelAlpha.solid} style={styles.blocking}>
-        <MaterialCommunityIcons name="lock-open-variant-outline" size={20} color={colors.textMuted} />
-        <Text style={styles.blockingText}>{en.focus.blockingUnavailable}</Text>
-      </Panel>
-
-      {tooShort ? <Text style={styles.note}>{en.focus.running.tooShort}</Text> : null}
-      <View style={styles.actions}>
-        <View style={styles.action}>
-          {paused ? (
-            <Button
-              label={en.focus.running.resume}
-              icon="play"
-              variant="ghost"
-              large
-              loading={busy}
-              onPress={() => void run(() => resumeSession(db, systemClock, session.id))}
-            />
-          ) : (
-            <Button
-              label={en.focus.running.pause}
-              icon="pause"
-              variant="ghost"
-              large
-              loading={busy}
-              onPress={() => void run(() => pauseSession(db, systemClock, newId, session.id))}
-            />
-          )}
         </View>
-        <View style={styles.action}>
-          {tooShort ? (
-            <Button
-              label={en.focus.running.discard}
-              icon="close"
-              variant="ghost"
-              large
-              disabled={busy}
-              onPress={() => setDiscardOpen(true)}
-            />
-          ) : (
-            <Button label={en.focus.running.finish} icon="stop" large disabled={busy} onPress={onFinishPress} />
-          )}
+        <View style={styles.tool}>
+          <RoundIconButton
+            tone="glass"
+            icon="pause"
+            label={en.focus.running.menu}
+            onPress={openMenu}
+            effect={null}
+            disabled={busy}
+          />
         </View>
       </View>
 
-      <ConfirmDialog
-        visible={finishOpen}
-        title={en.focus.running.finishTitle}
-        body={en.focus.running.finishBody(formatDuration(view.focusedSec))}
-        onRequestClose={() => setFinishOpen(false)}
-        actions={
-          <>
-            <Button
-              label={en.focus.running.confirmFinish}
-              loading={busy}
-              onPress={() => void finish({ reason })}
-            />
-            <Button
-              label={en.focus.running.keepGoing}
-              variant="ghost"
-              disabled={busy}
-              onPress={() => setFinishOpen(false)}
-            />
-          </>
-        }
+      <View
+        style={styles.stage}
+        onLayout={(event) => {
+          const { width, height } = event.nativeEvent.layout;
+          setStage({ width, height });
+        }}
       >
-        <Text style={styles.questLabel}>{en.focus.running.reasonLabel}</Text>
-        <View style={styles.chips}>
-          {REASONS.map((value) => (
-            <Chip
-              key={value}
-              label={en.focus.running.reasons[value]}
-              selected={reason === value}
-              onPress={() => setReason(reason === value ? null : value)}
+        {dialSize > 0 ? (
+          <ChronoDial size={dialSize} progress={view.progress} focusedSec={view.focusedSec} paused={paused}>
+            <Text style={[styles.caption, { color: paused ? line : theme.textMuted }]} numberOfLines={1}>
+              {paused ? en.focus.running.paused : caption}
+            </Text>
+            <ChronoDigits
+              value={timeLabel}
+              fontSize={dialSize * 0.19}
+              maxWidth={dialSize * 0.58}
+              dim={paused}
+              accessibilityLabel={en.focus.running.timerA11y(timeLabel)}
             />
-          ))}
-        </View>
-      </ConfirmDialog>
+            <StarDivider width={dialSize * 0.42} />
+            <Text style={[styles.mode, { color: theme.textMuted }]} numberOfLines={1}>
+              {modeLabel}
+            </Text>
+          </ChronoDial>
+        ) : null}
+      </View>
 
-      <ConfirmDialog
-        visible={discardOpen}
-        title={en.focus.running.discardTitle}
-        body={en.focus.running.discardBody}
-        onRequestClose={() => setDiscardOpen(false)}
-        actions={
-          <>
-            <Button label={en.focus.running.confirmDiscard} loading={busy} onPress={() => void discard()} />
-            <Button
-              label={en.focus.running.keepGoing}
-              variant="ghost"
-              disabled={busy}
-              onPress={() => setDiscardOpen(false)}
+      <View style={styles.bottom}>
+        {inCycle ? (
+          <View style={styles.cycle}>
+            <CycleBubbles
+              rounds={cycle.plan.rounds}
+              done={cycle.done}
+              current={view.progress}
+              label={en.focus.cycle.round(cycle.done + 1, cycle.plan.rounds)}
             />
-          </>
-        }
+          </View>
+        ) : null}
+        <ChronoReadouts items={readouts} />
+
+        {blockingLabel ? <Text style={[styles.blocking, { color: theme.textFaint }]}>{blockingLabel}</Text> : null}
+      </View>
+
+      <PauseMenu
+        visible={menuOpen}
+        timeLabel={timeLabel}
+        caption={caption}
+        tooShort={tooShort}
+        busy={busy}
+        onResume={resume}
+        onAbandon={() => {
+          setMenuOpen(false);
+          setDiscardOpen(true);
+        }}
+        onClose={resume}
       />
-    </ScrollView>
+
+      <ConfirmSessionMenu
+        visible={discardOpen}
+        tooShort={tooShort}
+        busy={busy}
+        onConfirm={() => void abandonSession()}
+        onCancel={resume}
+      />
+    </View>
   );
 }
 
 const styles = StyleSheet.create({
-  content: { paddingHorizontal: space.md, paddingVertical: space.sm, gap: space.md },
-  title: { ...type.title, color: colors.text },
-  notice: { ...type.label, color: colors.warning },
-  questLabel: { ...type.label, color: colors.textMuted },
-  ringWrap: { alignItems: 'center', justifyContent: 'center', paddingVertical: space.sm },
-  time: { fontSize: 64, lineHeight: 72, fontWeight: '700', color: colors.text, fontVariant: ['tabular-nums'] },
-  mode: { ...type.body, fontSize: 17, color: colors.textMuted },
-  blocking: { flexDirection: 'row', alignItems: 'center', gap: space.sm },
-  blockingText: { ...type.label, fontWeight: '400', color: colors.textMuted, flex: 1 },
-  actions: { flexDirection: 'row', gap: space.md },
-  action: { flex: 1 },
-  note: { ...type.caption, color: colors.textFaint, textAlign: 'center' },
-  chips: { flexDirection: 'row', flexWrap: 'wrap', gap: space.sm },
+  root: { flex: 1, paddingHorizontal: space.md, paddingTop: space.sm, paddingBottom: space.lg },
+  notice: { ...type.label, marginBottom: space.sm, textAlign: 'center' },
+  header: { flexDirection: 'row', alignItems: 'flex-start', gap: space.sm },
+  headerCopy: { flex: 1, alignItems: 'center', gap: 6 },
+  quest: {
+    fontSize: 26,
+    lineHeight: 31,
+    fontFamily: rpgFont.display,
+    textAlign: 'center',
+  },
+  // Bleeds into the side padding so the clock can use the full screen width.
+  stage: { flex: 1, alignItems: 'center', justifyContent: 'center', minHeight: 240, marginHorizontal: -space.md + 4 },
+  caption: {
+    fontFamily: rpgFont.display,
+    fontSize: 19,
+    lineHeight: 24,
+    letterSpacing: 0.5,
+  },
+  mode: { ...type.caption, fontFamily: rpgFont.hud, marginTop: 4 },
+  bottom: { gap: space.md },
+  cycle: { marginBottom: space.xs },
+  tool: { alignItems: 'center', gap: 4, width: 52, paddingTop: 2 },
+  blocking: { ...type.caption, textAlign: 'center' },
 });

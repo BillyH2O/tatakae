@@ -1,4 +1,4 @@
-import { formatClock, formatDuration, formatTimeOfDay } from '../en';
+import { formatClock, formatDuration, formatHudClock, formatTimeOfDay } from '../en';
 
 describe('formatClock', () => {
   it.each([
@@ -11,6 +11,20 @@ describe('formatClock', () => {
     [-4, '00:00'],
   ])('%d s → %s', (sec, expected) => {
     expect(formatClock(sec)).toBe(expected);
+  });
+});
+
+describe('formatHudClock', () => {
+  it.each([
+    [0, '00:00'],
+    [59, '00:00'],
+    [60, '00:01'],
+    [45 * 60, '00:45'],
+    [105 * 60, '01:45'],
+    [2 * 3600 + 15 * 60, '02:15'],
+    [-30, '00:00'],
+  ])('%d s → %s', (sec, expected) => {
+    expect(formatHudClock(sec)).toBe(expected);
   });
 });
 

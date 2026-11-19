@@ -20,7 +20,7 @@ export interface DemoSession {
   stopReason: StopReason | null;
   /** Interval excluded from the focus time (an actual pause), or null. */
   pause: { startedAt: number; endedAt: number } | null;
-  /** Index into the app categories (modulo their count); null = uncategorized. */
+  /** Index into the app categories (fixed order: health, learning, work, relationships, creativity, mind, finances, home; modulo their count); null = uncategorized. */
   categoryIndex: number | null;
   rating: number | null;
   habitIndex: number | null;
@@ -65,23 +65,23 @@ export interface DemoPlanInput {
 }
 
 const HABIT_DEFINITIONS = [
-  { title: 'Read 20 pages', color: '#7C6CFF', icon: 'book-open-variant', categoryIndex: 2, weekdays: [1, 2, 3, 4, 5, 6, 7] },
-  { title: 'Workout', color: '#F28C5B', icon: 'dumbbell', categoryIndex: 3, weekdays: [1, 3, 5] },
-  { title: 'Review my notes', color: '#4FD18B', icon: 'pencil', categoryIndex: 0, weekdays: [1, 2, 3, 4, 5] },
+  { title: 'Read 20 pages', color: '#7C6CFF', icon: 'book-open-variant', categoryIndex: 5, weekdays: [1, 2, 3, 4, 5, 6, 7] },
+  { title: 'Workout', color: '#F28C5B', icon: 'dumbbell', categoryIndex: 0, weekdays: [1, 3, 5] },
+  { title: 'Review my notes', color: '#4FD18B', icon: 'pencil', categoryIndex: 1, weekdays: [1, 2, 3, 4, 5] },
 ] as const satisfies readonly { title: string; color: string; icon: string; categoryIndex: number; weekdays: readonly IsoWeekday[] }[];
 
 // Offsets are in days relative to today (negative = past).
 const TASK_DEFINITIONS = [
-  { title: 'Summarize chapter 3', categoryIndex: 0, priority: 1, createdAgo: 60, dueIn: -52, doneAgo: 52 },
-  { title: 'Set up the project repo', categoryIndex: 1, priority: 2, createdAgo: 56, dueIn: -50, doneAgo: 50 },
-  { title: 'Read two articles', categoryIndex: 2, priority: 0, createdAgo: 45, dueIn: null, doneAgo: 40 },
-  { title: 'Plan the training program', categoryIndex: 3, priority: 1, createdAgo: 38, dueIn: -33, doneAgo: 33 },
-  { title: 'Prototype the home screen', categoryIndex: 1, priority: 2, createdAgo: 30, dueIn: -21, doneAgo: 21 },
-  { title: 'Exam revision sheet', categoryIndex: 0, priority: 2, createdAgo: 20, dueIn: -9, doneAgo: 8 },
-  { title: 'Write the release notes', categoryIndex: 1, priority: 1, createdAgo: 10, dueIn: -3, doneAgo: null },
-  { title: 'Finish the current book', categoryIndex: 2, priority: 1, createdAgo: 14, dueIn: 0, doneAgo: null },
-  { title: 'Book a physio appointment', categoryIndex: 3, priority: 0, createdAgo: 5, dueIn: 1, doneAgo: null },
-  { title: 'Prepare the demo talk', categoryIndex: 1, priority: 2, createdAgo: 7, dueIn: 6, doneAgo: null },
+  { title: 'Summarize chapter 3', categoryIndex: 1, priority: 1, createdAgo: 60, dueIn: -52, doneAgo: 52 },
+  { title: 'Set up the project repo', categoryIndex: 2, priority: 2, createdAgo: 56, dueIn: -50, doneAgo: 50 },
+  { title: 'Read two articles', categoryIndex: 1, priority: 0, createdAgo: 45, dueIn: null, doneAgo: 40 },
+  { title: 'Plan the training program', categoryIndex: 0, priority: 1, createdAgo: 38, dueIn: -33, doneAgo: 33 },
+  { title: 'Prototype the home screen', categoryIndex: 4, priority: 2, createdAgo: 30, dueIn: -21, doneAgo: 21 },
+  { title: 'Exam revision sheet', categoryIndex: 1, priority: 2, createdAgo: 20, dueIn: -9, doneAgo: 8 },
+  { title: 'Write the release notes', categoryIndex: 2, priority: 1, createdAgo: 10, dueIn: -3, doneAgo: null },
+  { title: 'Finish the current book', categoryIndex: 5, priority: 1, createdAgo: 14, dueIn: 0, doneAgo: null },
+  { title: 'Book a physio appointment', categoryIndex: 0, priority: 0, createdAgo: 5, dueIn: 1, doneAgo: null },
+  { title: 'Prepare the demo talk', categoryIndex: 3, priority: 2, createdAgo: 7, dueIn: 6, doneAgo: null },
   { title: 'Tidy the desk', categoryIndex: null, priority: 0, createdAgo: 3, dueIn: null, doneAgo: null },
 ] as const satisfies readonly {
   title: string;

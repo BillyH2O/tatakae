@@ -1,6 +1,6 @@
 import { type Href, useRouter } from 'expo-router';
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { AppState, StyleSheet, Text, TextInput } from 'react-native';
+import { AppState, Text } from 'react-native';
 
 import { PRODUCT } from '../../config/product';
 import { deadline } from '../../domain/timer/machine';
@@ -20,9 +20,9 @@ import {
   heartbeat,
   reconcileActiveSession,
 } from '../../services/sessionService';
-import { Button } from '../components/Button';
-import { ConfirmDialog } from '../components/ConfirmDialog';
-import { border, colors, radius, space, touch, type } from '../theme/tokens';
+import { SessionFocusModal } from '../components/SessionFocusModal';
+import { useFormFieldStyles } from '../theme/useFormFieldStyles';
+import { NumberStepper } from '../components/NumberStepper';
 
 interface StopwatchConfirm {
   sessionId: string;
@@ -102,8 +102,9 @@ export function SessionRuntime() {
 
   // A countdown that reaches its deadline while the app is open.
   const countdownRunning = active?.session.mode === 'countdown' && active.session.status === 'running';
-  const now = useNow(DEADLINE_TICK_MS, countdownRunning);
   const end = active && countdownRunning ? deadline(active.session, active.pauses) : null;
+  // Phased on the deadline: the tick right after it finalizes the session.
+  const now = useNow(DEADLINE_TICK_MS, countdownRunning, end ?? 0);
   const reachedDeadline = end !== null && now >= end;
   useEffect(() => {
     if (reachedDeadline) void runReconcile();
@@ -145,75 +146,117 @@ export function SessionRuntime() {
   const elapsedLabel = formatDuration(confirm.elapsedSec);
 
   return (
-    <ConfirmDialog
-      visible
-      title={en.focus.stopwatchGap.title}
-      body={en.focus.stopwatchGap.body(elapsedLabel)}
-      actions={
-        durationMode ? (
-          <>
-            <Button
-              label={en.focus.stopwatchGap.save}
-              disabled={!durationValid}
-              loading={busy}
-              onPress={() => void resolve({ focusedSec: minutes * SEC_PER_MIN })}
-            />
-            <Button label={en.common.cancel} variant="ghost" onPress={() => setDurationMode(false)} />
-          </>
-        ) : (
-          <>
-            <Button
-              label={en.focus.stopwatchGap.keepAll(elapsedLabel)}
-              loading={busy}
-              onPress={() => void resolve({ endAt: systemClock.now() })}
-            />
-            <Button
-              label={en.focus.stopwatchGap.untilLastSeen(formatTimeOfDay(confirm.lastSeenAt))}
-              variant="ghost"
-              disabled={busy}
-              onPress={() => void resolve({ endAt: confirm.lastSeenAt })}
-            />
-            <Button
-              label={en.focus.stopwatchGap.enterDuration}
-              variant="ghost"
-              disabled={busy}
-              onPress={() => setDurationMode(true)}
-            />
-          </>
-        )
-      }
-    >
-      {durationMode ? (
-        <>
-          <Text style={styles.label}>{en.focus.stopwatchGap.durationLabel(maxMinutes)}</Text>
-          <TextInput
-            value={durationText}
-            onChangeText={setDurationText}
-            keyboardType="number-pad"
-            style={styles.input}
-            placeholderTextColor={colors.textFaint}
-            accessibilityLabel={en.focus.stopwatchGap.durationLabel(maxMinutes)}
-            autoFocus
-          />
-          {durationText !== '' && !durationValid ? (
-            <Text style={styles.error}>{en.focus.stopwatchGap.invalidDuration}</Text>
-          ) : null}
-        </>
-      ) : null}
-    </ConfirmDialog>
+    <StopwatchGapModal
+      elapsedLabel={elapsedLabel}
+      durationMode={durationMode}
+      durationText={durationText}
+      durationValid={durationValid}
+      maxMinutes={maxMinutes}
+      busy={busy}
+      lastSeenAt={confirm.lastSeenAt}
+      onDurationText={setDurationText}
+      onEnterDuration={() => {
+        setDurationText(String(maxMinutes));
+        setDurationMode(true);
+      }}
+      onCancelDuration={() => setDurationMode(false)}
+      onKeepAll={() => void resolve({ endAt: systemClock.now() })}
+      onUntilLastSeen={() => void resolve({ endAt: confirm.lastSeenAt })}
+      onSaveDuration={() => void resolve({ focusedSec: minutes * SEC_PER_MIN })}
+    />
   );
 }
 
-const styles = StyleSheet.create({
-  label: { ...type.label, color: colors.textMuted },
-  input: {
-    ...type.body,
-    color: colors.text,
-    borderWidth: border.thin,
-    borderColor: colors.border,
-    borderRadius: radius.md,
-    paddingHorizontal: space.md,
-    minHeight: touch.min,
-  },
-  error: { ...type.caption, color: colors.danger },
-});
+function StopwatchGapModal({
+  elapsedLabel,
+  durationMode,
+  durationText,
+  durationValid,
+  maxMinutes,
+  busy,
+  lastSeenAt,
+  onDurationText,
+  onEnterDuration,
+  onCancelDuration,
+  onKeepAll,
+  onUntilLastSeen,
+  onSaveDuration,
+}: {
+  elapsedLabel: string;
+  durationMode: boolean;
+  durationText: string;
+  durationValid: boolean;
+  maxMinutes: number;
+  busy: boolean;
+  lastSeenAt: number;
+  onDurationText: (value: string) => void;
+  onEnterDuration: () => void;
+  onCancelDuration: () => void;
+  onKeepAll: () => void;
+  onUntilLastSeen: () => void;
+  onSaveDuration: () => void;
+}) {
+  const field = useFormFieldStyles();
+
+  const actions = durationMode
+    ? [
+        {
+          label: en.focus.stopwatchGap.save,
+          variant: 'primary' as const,
+          disabled: !durationValid || busy,
+          loading: busy,
+          onPress: onSaveDuration,
+        },
+        { label: en.common.cancel, variant: 'ghost' as const, disabled: busy, onPress: onCancelDuration },
+      ]
+    : [
+        {
+          label: en.focus.stopwatchGap.keepAll(elapsedLabel),
+          variant: 'primary' as const,
+          loading: busy,
+          disabled: busy,
+          onPress: onKeepAll,
+        },
+        {
+          label: en.focus.stopwatchGap.untilLastSeen(formatTimeOfDay(lastSeenAt)),
+          variant: 'ghost' as const,
+          disabled: busy,
+          onPress: onUntilLastSeen,
+        },
+        {
+          label: en.focus.stopwatchGap.enterDuration,
+          variant: 'ghost' as const,
+          disabled: busy,
+          onPress: onEnterDuration,
+        },
+      ];
+
+  return (
+    <SessionFocusModal
+      visible
+      wide
+      badgeIcon="timer-sand-empty"
+      title={en.focus.stopwatchGap.title}
+      subtitle={en.focus.stopwatchGap.body(elapsedLabel)}
+      actions={actions}
+    >
+      {durationMode ? (
+        <>
+          <Text style={field.label}>{en.focus.stopwatchGap.durationLabel(maxMinutes)}</Text>
+          <NumberStepper
+            value={Number(durationText) || maxMinutes}
+            onChange={(next) => onDurationText(String(next))}
+            min={1}
+            max={maxMinutes}
+            step={1}
+            label={en.focus.stopwatchGap.durationLabel(maxMinutes)}
+            format={(min) => formatDuration(min * SEC_PER_MIN)}
+          />
+          {durationText !== '' && !durationValid ? (
+            <Text style={field.error}>{en.focus.stopwatchGap.invalidDuration}</Text>
+          ) : null}
+        </>
+      ) : null}
+    </SessionFocusModal>
+  );
+}

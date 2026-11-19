@@ -2,31 +2,37 @@
 import { asLocalDate as d } from '../../domain/time/localDate';
 import { createSequentialIds } from '../../test/fakeClock';
 import { createMigratedDb, T0 } from '../../test/factories';
-import { DuplicateNameError } from '../errors';
+import { PRODUCT } from '../../config/product';
 import {
   appStateRepo,
-  archiveCategory,
-  createCategory,
   createHabit,
   createProfile,
+  createTask,
+  getHabit,
+  getTask,
   getProfile,
+  deleteFuturePendingOccurrences,
+  insertActiveSession,
   insertOccurrencesIgnore,
   insertXpOnce,
   listCategories,
   listDailyGoalVersions,
   listOccurrencesForHabit,
   listWeeklyGoalVersions,
+  hideCategory,
   reorderCategories,
-  restoreCategory,
+  showCategory,
   settingsRepo,
   totalXp,
-  updateCategory,
+  updateHabit,
   updateProfile,
+  updateTask,
   upsertDailyGoal,
   upsertWeeklyGoal,
   xpForSession,
 } from '../repositories';
 import { resolveDayGoal } from '../../domain/goals';
+import { maskFromWeekdays } from '../../domain/habits';
 
 describe('profile repository', () => {
   it('has no profile on a fresh database, then stores and updates one', async () => {
@@ -37,6 +43,8 @@ describe('profile repository', () => {
       displayName: 'Kaizen',
       avatarUri: null,
       startLocalDate: '2026-10-22',
+      whySlogan: '',
+      whyDetail: '',
       createdAt: T0,
       updatedAt: T0,
     });
@@ -55,36 +63,22 @@ describe('profile repository', () => {
 });
 
 describe('categories repository', () => {
-  const make = (id: string, name: string) => ({ id, name, icon: 'school', color: '#4C9BFF' });
-
-  it('creates in order, keeps the order, and orders with reorder', async () => {
+  it('ships the 8 fixed categories in order, and reorders them', async () => {
     const db = await createMigratedDb();
-    await createCategory(db, make('a', 'Études'), T0);
-    await createCategory(db, make('b', 'Projet'), T0);
-    await createCategory(db, make('c', 'Lecture'), T0);
-    expect((await listCategories(db)).map((c) => c.name)).toEqual(['Études', 'Projet', 'Lecture']);
-    await reorderCategories(db, ['c', 'a', 'b'], T0);
-    expect((await listCategories(db)).map((c) => c.name)).toEqual(['Lecture', 'Études', 'Projet']);
+    const ids = PRODUCT.categories.fixed.map((category) => category.id as string);
+    expect((await listCategories(db)).map((c) => c.id)).toEqual(ids);
+    const reversed = [...ids].reverse();
+    await reorderCategories(db, reversed, T0);
+    expect((await listCategories(db)).map((c) => c.id)).toEqual(reversed);
   });
 
-  it('enforces unique active names, case-insensitively', async () => {
+  it('hides a category without deleting it, and shows it again', async () => {
     const db = await createMigratedDb();
-    await createCategory(db, make('a', 'Études'), T0);
-    await expect(createCategory(db, make('b', 'études'), T0)).rejects.toBeInstanceOf(DuplicateNameError);
-    await createCategory(db, make('c', 'Sport'), T0);
-    await expect(createCategory(db, make('d', 'ÉTUDES'), T0)).rejects.toBeInstanceOf(DuplicateNameError);
-    await expect(updateCategory(db, 'c', { name: 'ÉTUDES' }, T0)).rejects.toBeInstanceOf(DuplicateNameError);
-    await expect(updateCategory(db, 'a', { name: 'Études' }, T0)).resolves.toBeUndefined();
-  });
-
-  it('archives instead of deleting, frees the name, and blocks conflicting restore', async () => {
-    const db = await createMigratedDb();
-    await createCategory(db, make('a', 'Études'), T0);
-    await archiveCategory(db, 'a', T0 + 1);
-    expect(await listCategories(db)).toEqual([]);
-    expect(await listCategories(db, { includeArchived: true })).toHaveLength(1);
-    await createCategory(db, make('b', 'Études'), T0 + 2);
-    await expect(restoreCategory(db, 'a', T0 + 3)).rejects.toBeInstanceOf(DuplicateNameError);
+    await hideCategory(db, 'finances', T0);
+    expect((await listCategories(db)).map((c) => c.id)).not.toContain('finances');
+    expect(await listCategories(db, { includeArchived: true })).toHaveLength(8);
+    await showCategory(db, 'finances', T0 + 1);
+    expect(await listCategories(db)).toHaveLength(8);
   });
 });
 
@@ -162,6 +156,83 @@ describe('habit occurrences repository', () => {
     expect(await insertOccurrencesIgnore(db, [row], T0)).toBe(1);
     expect(await insertOccurrencesIgnore(db, [{ ...row, id: 'o2' }], T0 + 1)).toBe(0);
     expect(await listOccurrencesForHabit(db, 'h1')).toHaveLength(1);
+  });
+
+  it('deleteFuturePendingOccurrences keeps past, kept-weekday, done and session-linked rows', async () => {
+    const db = await createMigratedDb();
+    await createHabit(
+      db,
+      { id: 'h1', title: 'Read', categoryId: null, weekdaysMask: 127, reminderTime: null, startLocalDate: d('2026-10-22') },
+      T0,
+    );
+    // 2026-10-22 is a Thursday; 10-26 a Monday, the weekday the habit keeps.
+    const dates = ['2026-10-22', '2026-10-23', '2026-10-24', '2026-10-25', '2026-10-26', '2026-10-27'];
+    await insertOccurrencesIgnore(db, dates.map((date, i) => ({ id: `o${i}`, habitId: 'h1', localDate: d(date) })), T0);
+    await db.run("UPDATE habit_occurrences SET status = 'done', completed_at = ? WHERE id = 'o2'", [T0]);
+    await insertActiveSession(
+      db,
+      { id: 's1', mode: 'stopwatch', plannedSec: null, categoryId: null, taskId: null, habitOccurrenceId: 'o3', blockingRequested: false },
+      T0,
+    );
+
+    await deleteFuturePendingOccurrences(db, 'h1', d('2026-10-22'), maskFromWeekdays([1]));
+
+    expect((await listOccurrencesForHabit(db, 'h1')).map((o) => o.id)).toEqual(['o0', 'o2', 'o3', 'o4']);
+  });
+});
+
+describe('habit polarity and to-do look', () => {
+  it('defaults habits to build, stores quit habits as a yes / no check', async () => {
+    const db = await createMigratedDb();
+    const base = { categoryId: null, weekdaysMask: 127, reminderTime: null, startLocalDate: d('2026-10-22') };
+    await createHabit(db, { id: 'h1', title: 'Read', ...base }, T0);
+    await createHabit(
+      db,
+      {
+        id: 'h2',
+        title: 'Smoking',
+        ...base,
+        polarity: 'quit',
+        tracking: { method: 'counter', target: 10, unit: '', items: [] },
+      },
+      T0,
+    );
+    expect((await getHabit(db, 'h1'))?.polarity).toBe('build');
+    const quit = await getHabit(db, 'h2');
+    expect(quit?.polarity).toBe('quit');
+    expect(quit?.tracking.method).toBe('yes_no');
+    expect(quit?.tracking.target).toBe(1);
+  });
+
+  it('always shows a to-do with the fixed check icon', async () => {
+    const db = await createMigratedDb();
+    await createTask(db, { id: 't1', title: 'Ship', categoryId: null, dueDate: null, priority: 1, icon: 'fire' }, T0);
+    expect((await getTask(db, 't1'))?.icon).toBe(PRODUCT.quests.todoIcon);
+  });
+});
+
+describe('quest background image', () => {
+  it('stores, keeps and clears the image of a habit and a task', async () => {
+    const db = await createMigratedDb();
+    const habit = {
+      id: 'h1',
+      title: 'Read',
+      categoryId: null,
+      weekdaysMask: 127,
+      reminderTime: null,
+      startLocalDate: d('2026-10-22'),
+    };
+    await createHabit(db, { ...habit, image: 'lib:forest' }, T0);
+    expect((await getHabit(db, 'h1'))?.image).toBe('lib:forest');
+    await updateHabit(db, 'h1', { title: 'Read more' }, T0 + 1);
+    expect((await getHabit(db, 'h1'))?.image).toBe('lib:forest');
+    await updateHabit(db, 'h1', { image: null }, T0 + 2);
+    expect((await getHabit(db, 'h1'))?.image).toBeNull();
+
+    await createTask(db, { id: 't1', title: 'Ship', categoryId: null, dueDate: null, priority: 1 }, T0);
+    expect((await getTask(db, 't1'))?.image).toBeNull();
+    await updateTask(db, 't1', { image: 'file:///docs/objectives/x.jpg' }, T0 + 1);
+    expect((await getTask(db, 't1'))?.image).toBe('file:///docs/objectives/x.jpg');
   });
 });
 

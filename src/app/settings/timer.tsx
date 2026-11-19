@@ -1,6 +1,6 @@
-import { useRouter } from 'expo-router';
+import { type Href, useRouter } from 'expo-router';
 import { useState } from 'react';
-import { ScrollView, StyleSheet, Text, View } from 'react-native';
+import { ScrollView, Text, View } from 'react-native';
 
 import { PRODUCT } from '../../config/product';
 import { useDb } from '../../hooks/useDb';
@@ -8,10 +8,12 @@ import { useQuery } from '../../hooks/useQuery';
 import { en } from '../../i18n/en';
 import { getTimerSettings, saveTimerSettings } from '../../services/settingsService';
 import { systemClock } from '../../services/clock';
-import { Button } from '../../ui/components/Button';
-import { Panel } from '../../ui/components/Panel';
+import { FeatureScreenHeader, HeaderChip } from '../../ui/components/FeatureScreenHeader';
+import { ListGroup } from '../../ui/components/ListRow';
 import { SegmentedControl } from '../../ui/components/SegmentedControl';
-import { colors, panelAlpha, space, type } from '../../ui/theme/tokens';
+import { SettingsSection } from '../../ui/components/SettingsSection';
+import { useSettingsScreenStyles } from '../../ui/settings/useSettingsScreenStyles';
+import { goBackOr } from '../../ui/navigation/goBackOr';
 
 const focusOptions = PRODUCT.timer.focusPresetsMin.map((value) => ({
   value: String(value),
@@ -30,6 +32,7 @@ const keepOptions = [
 export default function SettingsTimerScreen() {
   const db = useDb();
   const router = useRouter();
+  const styles = useSettingsScreenStyles();
   const { data, loading } = useQuery(['settings'], getTimerSettings);
   const [focus, setFocus] = useState<string | null>(null);
   const [brk, setBreak] = useState<string | null>(null);
@@ -48,7 +51,7 @@ export default function SettingsTimerScreen() {
       keepScreenOn: keepValue === 'on',
     });
     setBusy(false);
-    router.back();
+    goBackOr(router, '/settings' as Href);
   };
 
   if (loading) {
@@ -60,39 +63,42 @@ export default function SettingsTimerScreen() {
   }
 
   return (
-    <ScrollView contentContainerStyle={styles.content}>
-      <Panel alpha={panelAlpha.profile} style={styles.panel}>
-        <Text style={styles.title} accessibilityRole="header">
-          {en.settings.timerTitle}
-        </Text>
-
-        <View style={styles.section}>
-          <Text style={styles.label}>{en.settings.defaultFocus}</Text>
-          <SegmentedControl options={focusOptions} value={focusValue} onChange={setFocus} />
-        </View>
-
-        <View style={styles.section}>
-          <Text style={styles.label}>{en.settings.defaultBreak}</Text>
-          <SegmentedControl options={breakOptions} value={breakValue} onChange={setBreak} />
-        </View>
-
-        <View style={styles.section}>
-          <Text style={styles.label}>{en.settings.keepScreenOn}</Text>
-          <SegmentedControl options={keepOptions} value={keepValue} onChange={setKeepOn} />
-        </View>
-
-        <Button label={en.settings.save} icon="check" large onPress={() => void save()} loading={busy} />
-      </Panel>
+    <ScrollView contentContainerStyle={styles.featurePage} keyboardShouldPersistTaps="handled" keyboardDismissMode="on-drag">
+      <FeatureScreenHeader
+        title={en.settings.timerTitle}
+        showBack
+        trailing={
+          <HeaderChip
+            icon="check"
+            label={en.settings.save}
+            accessibilityLabel={en.settings.save}
+            effect="confirm"
+            disabled={busy}
+            onPress={() => void save()}
+          />
+        }
+      />
+      <SettingsSection title={en.settings.defaultFocus}>
+        <ListGroup>
+          <View style={styles.block}>
+            <SegmentedControl options={focusOptions} value={focusValue} onChange={setFocus} />
+          </View>
+        </ListGroup>
+      </SettingsSection>
+      <SettingsSection title={en.settings.defaultBreak}>
+        <ListGroup>
+          <View style={styles.block}>
+            <SegmentedControl options={breakOptions} value={breakValue} onChange={setBreak} />
+          </View>
+        </ListGroup>
+      </SettingsSection>
+      <SettingsSection title={en.settings.keepScreenOn}>
+        <ListGroup>
+          <View style={styles.block}>
+            <SegmentedControl options={keepOptions} value={keepValue} onChange={setKeepOn} />
+          </View>
+        </ListGroup>
+      </SettingsSection>
     </ScrollView>
   );
 }
-
-const styles = StyleSheet.create({
-  center: { flex: 1, alignItems: 'center', justifyContent: 'center' },
-  muted: { ...type.body, color: colors.textMuted },
-  content: { paddingHorizontal: space.md, paddingVertical: space.sm },
-  panel: { gap: space.lg },
-  title: { ...type.title, color: colors.text },
-  section: { gap: space.sm },
-  label: { ...type.h2, fontWeight: '700', color: colors.text },
-});

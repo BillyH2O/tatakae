@@ -7,7 +7,18 @@ export type DataTopic =
   | 'xp'
   | 'wallet'
   | 'settings'
-  | 'notifications';
+  | 'notifications'
+  | 'why'
+  | 'journal'
+  | 'blocker'
+  /** Measured screen time (Android) and its per-app categories. */
+  | 'screenTime'
+  /** The cached list of the admin's limited-time quests. */
+  | 'questBoard'
+  /** Campaigns: the cached list, the player's enrollments and checks. */
+  | 'campaigns'
+  /** World leaderboard: membership and the cached boards. */
+  | 'leaderboard';
 
 type Listener = (topics: readonly DataTopic[]) => void;
 
