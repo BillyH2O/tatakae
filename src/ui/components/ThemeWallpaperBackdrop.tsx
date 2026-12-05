@@ -19,16 +19,22 @@ export function LoopingWallpaperVideo({
   style,
   contentFit = 'cover',
   active,
+  loop = true,
 }: {
   source: ThemeWallpaperVideoSource;
   style: StyleProp<ViewStyle | ImageStyle>;
   contentFit?: VideoContentFit;
   /** False pauses playback without releasing the player (avoids a reload on the next visit). */
   active: boolean;
+  /**
+   * False plays the clip once and holds its last frame: a video decoded non-stop keeps the
+   * phone's decoder and GPU busy, and heats it up.
+   */
+  loop?: boolean;
 }) {
   const { width, height } = useWindowDimensions();
   const player = useVideoPlayer(source, (instance) => {
-    instance.loop = true;
+    instance.loop = loop;
     instance.muted = true;
   });
 
@@ -65,7 +71,6 @@ export function LoopingWallpaperVideo({
         contentFit={contentFit}
         nativeControls={false}
         allowsPictureInPicture={false}
-        {...(Platform.OS === 'android' ? { surfaceType: 'textureView' as const } : {})}
       />
     </View>
   );

@@ -113,11 +113,13 @@ export function ScreenBackground({
         </>
       ) : null}
 
-      {showLauncherVideo && launcherVideo ? (
-        <View style={[StyleSheet.absoluteFill, showHome ? styles.videoOn : styles.videoOff]} collapsable={false}>
+      {/* Mounted on Home only: a hidden player still holds the decoder and its surface. */}
+      {showHome && showLauncherVideo && launcherVideo ? (
+        <View style={[StyleSheet.absoluteFill, styles.video]} collapsable={false}>
           <LoopingWallpaperVideo
             source={launcherVideo}
-            active={showHome}
+            active
+            loop={false}
             style={StyleSheet.absoluteFill}
             contentFit="cover"
           />
@@ -178,6 +180,5 @@ export function ScreenBackground({
 const styles = StyleSheet.create({
   band: { position: 'absolute', top: 0, left: 0, right: 0, overflow: 'hidden' },
   topFade: { position: 'absolute', top: 0, left: 0, right: 0 },
-  videoOn: { opacity: 1, overflow: 'hidden' },
-  videoOff: { opacity: 0, overflow: 'hidden' },
+  video: { overflow: 'hidden' },
 });
