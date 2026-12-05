@@ -12,8 +12,12 @@
       "supportsTablet": false,
       "bundleIdentifier": "com.billyh2o.tatakae",
       "appleTeamId": "G8PX5XUBWZ",
+      "usesAppleSignIn": true,
       "entitlements": {
         "com.apple.developer.family-controls": true,
+        "com.apple.developer.applesignin": [
+          "Default"
+        ],
         "com.apple.security.application-groups": [
           "group.com.billyh2o.tatakae.blocker"
         ]
@@ -70,13 +74,16 @@
         "expo-audio",
         {
           "microphonePermission": false,
-          "recordAudioAndroid": false
+          "recordAudioAndroid": false,
+          "enableBackgroundPlayback": false
         }
       ],
+      "./plugins/withActivityReportExtensionKit",
       "@bacons/apple-targets",
       [
         "expo-image-picker",
         {
+          "photosPermission": "Tatakae opens your photo library only when you choose a picture, such as your profile photo or the image of your why. Photos stay on your device unless you share your profile photo on the leaderboard.",
           "cameraPermission": false,
           "microphonePermission": false
         }
@@ -100,7 +107,6 @@
         }
       },
       "eas": {
-        "projectId": "20752ef2-a83b-45f3-aa28-e02dce0f7707",
         "build": {
           "experimental": {
             "ios": {
@@ -148,9 +154,10 @@
               ]
             }
           }
-        }
+        },
+        "projectId": "01c1bffd-9876-4349-81e4-5930490242df"
       }
     },
-    "owner": "billys-team"
+    "owner": "bimo.exe"
   }
 }

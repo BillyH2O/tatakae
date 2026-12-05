@@ -442,9 +442,7 @@ export default function OnboardingV3Screen() {
   const later =
     step === 'firstFight'
       ? { label: t2.firstFight.later, onPress: leaveToHome }
-      : step === 'access' && access === 'ask'
-        ? { label: tc.access.later, onPress: () => goTo(nextStage('access')) }
-        : null;
+      : null;
 
   const leadFight = fights[0] ?? 'learning';
   const classReason = foe ? t.classReason(FIGHT_NAMES[leadFight], t.foeInline[foe]) : t.classReasonNoFoe(FIGHT_NAMES[leadFight]);

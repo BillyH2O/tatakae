@@ -1029,7 +1029,7 @@ function OnboardingRun({
             edgeLight
             soundGain={CONTINUE_SOUND_GAIN}
           />
-          {(step === 'access' && access === 'ask') || (step === 'winterArc' && !winterArcNotLive) ? (
+          {step === 'winterArc' && !winterArcNotLive ? (
             <Pressable onPress={() => goTo(nextStage(step))} disabled={loading} hitSlop={8} accessibilityRole="button">
               <Text style={[styles.later, { color: colors.textMuted }]}>{en.onboarding.access.later}</Text>
             </Pressable>

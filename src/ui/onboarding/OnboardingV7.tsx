@@ -986,7 +986,6 @@ function GuideRun({ art: artMode }: { art: GuideArt }) {
             sub={access === 'unavailable' ? t.access.unavailable : t.access.sub}
             canAsk={access === 'ask'}
             onAllow={() => void allowAccess()}
-            onLater={goOn}
             loading={loading}
             top={below}
             bottom={insets.bottom + space.lg}
@@ -1066,7 +1065,6 @@ function GuideRun({ art: artMode }: { art: GuideArt }) {
             sub={t.notify.sub}
             canAsk
             onAllow={() => void allowNotifications()}
-            onLater={goOn}
             loading={loading}
             top={below}
             bottom={insets.bottom + space.lg}
@@ -1197,20 +1195,22 @@ function GuideRun({ art: artMode }: { art: GuideArt }) {
   );
 }
 
-/** A permission: the System asks in big in the middle, Allow or Not now. */
+/**
+ * A permission: the System says in big why it asks, then one Continue that opens the system prompt.
+ * No "Not now" here: App Review (5.1.1 iv) wants the message to always lead to the request.
+ */
 function PermissionPage(props: {
   line: Line;
   sub: string;
   canAsk: boolean;
   onAllow: () => void;
-  onLater: () => void;
   loading: boolean;
   top: number;
   bottom: number;
   reducedMotion: boolean;
 }) {
   const { colors } = useTheme();
-  const { line, sub, canAsk, onAllow, onLater, loading, top, bottom, reducedMotion } = props;
+  const { line, sub, canAsk, onAllow, loading, top, bottom, reducedMotion } = props;
   return (
     <View style={styles.flex}>
       <View style={[styles.below, { top }]}>
@@ -1223,11 +1223,6 @@ function PermissionPage(props: {
         <Reveal index={2} reducedMotion={reducedMotion}>
           <DockButton label={canAsk ? t.allow : t.continue} onPress={onAllow} loading={loading} />
         </Reveal>
-        {canAsk ? (
-          <Pressable onPress={onLater} disabled={loading} hitSlop={8} accessibilityRole="button">
-            <Text style={[styles.later, { color: colors.textMuted }]}>{t.later}</Text>
-          </Pressable>
-        ) : null}
       </View>
     </View>
   );

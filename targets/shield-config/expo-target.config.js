@@ -6,7 +6,8 @@ module.exports = (config) => ({
   bundleIdentifier: '.shieldconfig',
   deploymentTarget: '16.4',
   // Shield icon: the game's green crystal, loaded with UIImage(named: "ShieldCrystal").
-  images: { ShieldCrystal: require('path').join(__dirname, '../../assets/images/header/cristal-vert.png') },
+  // Path relative to this target folder: @bacons/apple-targets joins it to the target dir itself.
+  images: { ShieldCrystal: '../../assets/images/header/cristal-vert.png' },
   frameworks: ['DeviceActivity', 'ManagedSettings', 'ManagedSettingsUI', 'FamilyControls', 'UserNotifications'],
   entitlements: {
     'com.apple.developer.family-controls': true,

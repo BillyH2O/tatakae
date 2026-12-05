@@ -78,13 +78,6 @@ export default function AppBlockerScreen() {
               router.push('/settings/blocker/family/default' as Href);
             })
           }
-          onLater={() =>
-            void run(async () => {
-              await finishOnboarding(db, systemClock, config.enabled);
-              setShowIntro(false);
-              if (router.canGoBack()) router.back();
-            })
-          }
         />
       </ScrollView>
     );

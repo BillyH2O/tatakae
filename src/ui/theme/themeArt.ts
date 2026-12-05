@@ -4,7 +4,7 @@ import { DEFAULT_THEME_ID, type ThemeId } from "./palettes";
 
 /** Crystal kingdom art: the Home video source and a competence card backdrop. */
 const CRYSTAL_WALLPAPER =
-  require("../../../assets/images/wallpaper/Royaume cristallin au cœur des montagnes.webp") as ImageSource;
+  require("../../../assets/images/wallpaper/crystal-kingdom.webp") as ImageSource;
 
 /** Looping Home launcher video (header keeps a static wallpaper; previews stay still images). */
 const HOME_VIDEO = require("../../../assets/images/animation/boomerang.mp4");
@@ -83,14 +83,14 @@ export function launcherForTheme(themeId: ThemeId): ImageSource | null {
 
 /** Backdrops for the competence card mode: every wallpaper, so neighbouring cards rarely match. */
 export const SKILL_CARD_WALLPAPERS: readonly [ImageSource, ...ImageSource[]] = [
-  require("../../../assets/images/wallpaper/Vallée d’émeraude aux arches anciennes-1.webp"),
-  require("../../../assets/images/wallpaper/Vallée cramoisie au monolithe rubis-2.webp"),
-  require("../../../assets/images/wallpaper/Aube magique sur la vallée flottante-3.webp"),
-  require("../../../assets/images/wallpaper/Paysage cosmique aux arches d’améthyste-4.webp"),
-  require("../../../assets/images/wallpaper/Paysage d’obsidienne et de jade-5.webp"),
-  require("../../../assets/images/wallpaper/Forêt primordiale aux arches oubliées-6.webp"),
-  require("../../../assets/images/wallpaper/Ruines impériales sous les rayons dorés-7.webp"),
-  require("../../../assets/images/wallpaper/Brumes nacrées sur montagnes d’ivoire-8.webp"),
+  require("../../../assets/images/wallpaper/landscape-1-emerald-valley.webp"),
+  require("../../../assets/images/wallpaper/landscape-2-crimson-valley.webp"),
+  require("../../../assets/images/wallpaper/landscape-3-floating-valley-dawn.webp"),
+  require("../../../assets/images/wallpaper/landscape-4-cosmic-amethyst.webp"),
+  require("../../../assets/images/wallpaper/landscape-5-obsidian-jade.webp"),
+  require("../../../assets/images/wallpaper/landscape-6-primordial-forest.webp"),
+  require("../../../assets/images/wallpaper/landscape-7-imperial-ruins.webp"),
+  require("../../../assets/images/wallpaper/landscape-8-ivory-mists.webp"),
   CRYSTAL_WALLPAPER,
 ];
 

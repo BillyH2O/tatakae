@@ -15,15 +15,16 @@ const STEPS: readonly { icon: IconName; title: string; body: string }[] = [
   { icon: 'chart-bar', title: en.blocker.onboarding.step3Title, body: en.blocker.onboarding.step3Body },
 ];
 
-/** First visit: what the App Blocker does. "Maybe Later" enables nothing. */
+/**
+ * First visit: what the App Blocker does, then Continue. No "Maybe Later": App Review (5.1.1 iv)
+ * wants a message shown before the Screen Time request to always lead on; the header Back leaves.
+ */
 export function BlockerOnboarding({
   busy,
   onSetup,
-  onLater,
 }: {
   busy: boolean;
   onSetup: () => void;
-  onLater: () => void;
 }) {
   const { colors: theme } = useTheme();
   return (
@@ -45,7 +46,6 @@ export function BlockerOnboarding({
         ))}
       </View>
       <Button label={en.blocker.onboarding.setup} large loading={busy} disabled={busy} onPress={onSetup} />
-      <Button label={en.blocker.onboarding.later} variant="ghost" disabled={busy} onPress={onLater} />
     </View>
   );
 }

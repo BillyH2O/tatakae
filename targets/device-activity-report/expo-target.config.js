@@ -4,7 +4,9 @@
  *
  * apple-targets has no "device-activity-report" type: `location-push` is used only because it adds
  * no framework, entitlement or build setting of its own. The real extension point comes from the
- * committed Info.plist (`com.apple.deviceactivityui.report-extension`), which apple-targets keeps.
+ * committed Info.plist (EXAppExtensionAttributes `com.apple.deviceactivityui.report-extension`),
+ * which apple-targets keeps. Apple requires this extension to be an ExtensionKit extension
+ * (App Store error 91179): plugins/withActivityReportExtensionKit.js converts the target.
  * Prebuild with `--clean` (EAS does): an incremental prebuild cannot recognise this target and
  * would add it twice.
  */
