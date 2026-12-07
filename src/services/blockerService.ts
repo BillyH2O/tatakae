@@ -164,7 +164,7 @@ export async function updateBlockerConfig(db: SqlDb, clock: Clock, patch: Blocke
   return next;
 }
 
-/** "Set Up App Blocker" enables it; "Maybe Later" only remembers the onboarding was seen. */
+/** "Continue" on the intro enables it; leaving with Back only remembers the onboarding was seen. */
 export async function finishOnboarding(db: SqlDb, clock: Clock, enable: boolean): Promise<void> {
   await updateBlockerConfig(db, clock, enable ? { onboardingDone: true, enabled: true } : { onboardingDone: true });
 }
