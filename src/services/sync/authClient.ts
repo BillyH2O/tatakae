@@ -12,6 +12,7 @@ import { fetchWithTimeout } from '../net/fetchWithTimeout';
  */
 
 const SESSION_KEY = 'tatakae.cloudSession';
+const SESSION_COOKIE_KEY = 'tatakae.cloudSessionCookie';
 
 export interface Account {
   email: string;
@@ -43,20 +44,44 @@ export class AuthError extends Error {
   }
 }
 
+/** An open session: its token and, on native, the cookie Neon Auth wants next to it. */
+interface StoredSession {
+  token: string;
+  /** `name=value`. Null on web (the browser keeps it) and for sessions saved by older versions. */
+  cookie: string | null;
+}
+
 // SecureStore has no web implementation; the web preview keeps the token in localStorage.
+const storage = {
+  get: (key: string): Promise<string | null> =>
+    Platform.OS === 'web'
+      ? Promise.resolve(globalThis.localStorage?.getItem(key) ?? null)
+      : SecureStore.getItemAsync(key),
+  set: (key: string, value: string): Promise<void> =>
+    Platform.OS === 'web'
+      ? Promise.resolve(globalThis.localStorage?.setItem(key, value))
+      : SecureStore.setItemAsync(key, value),
+  clear: (key: string): Promise<void> =>
+    Platform.OS === 'web'
+      ? Promise.resolve(globalThis.localStorage?.removeItem(key))
+      : SecureStore.deleteItemAsync(key),
+};
+
 const store = {
-  get: (): Promise<string | null> =>
-    Platform.OS === 'web'
-      ? Promise.resolve(globalThis.localStorage?.getItem(SESSION_KEY) ?? null)
-      : SecureStore.getItemAsync(SESSION_KEY),
-  set: (value: string): Promise<void> =>
-    Platform.OS === 'web'
-      ? Promise.resolve(globalThis.localStorage?.setItem(SESSION_KEY, value))
-      : SecureStore.setItemAsync(SESSION_KEY, value),
-  clear: (): Promise<void> =>
-    Platform.OS === 'web'
-      ? Promise.resolve(globalThis.localStorage?.removeItem(SESSION_KEY))
-      : SecureStore.deleteItemAsync(SESSION_KEY),
+  async get(): Promise<StoredSession | null> {
+    const token = await storage.get(SESSION_KEY);
+    return token ? { token, cookie: await storage.get(SESSION_COOKIE_KEY) } : null;
+  },
+  async set({ token, cookie }: StoredSession): Promise<void> {
+    // The cookie first: a token must never sit next to the cookie of a previous account.
+    if (cookie) await storage.set(SESSION_COOKIE_KEY, cookie);
+    else await storage.clear(SESSION_COOKIE_KEY);
+    await storage.set(SESSION_KEY, token);
+  },
+  async clear(): Promise<void> {
+    await storage.clear(SESSION_KEY);
+    await storage.clear(SESSION_COOKIE_KEY);
+  },
 };
 
 let jwtCache: { token: string; expiresAt: number } | null = null;
@@ -67,19 +92,23 @@ function accountChanged() {
   for (const listener of accountListeners) listener();
 }
 
-async function call(path: string, init: RequestInit & { session?: string; cookie?: string } = {}): Promise<Response> {
+async function call(path: string, init: RequestInit & { session?: StoredSession; cookie?: string } = {}): Promise<Response> {
   const headers: Record<string, string> = { 'Content-Type': 'application/json' };
-  if (init.session) headers.Authorization = `Bearer ${init.session}`;
-  if (init.cookie) headers.Cookie = init.cookie;
+  if (init.session) headers.Authorization = `Bearer ${init.session.token}`;
+  const cookie = init.cookie ?? init.session?.cookie;
+  if (cookie) headers.Cookie = cookie;
+  // Neon Auth answers 403 to a POST that carries a cookie without a trusted `Origin` (sign-out,
+  // change password). Browsers set it themselves; a native app has to.
+  if (Platform.OS !== 'web') headers.Origin = CLOUD.syncApiUrl;
   try {
-    // Neon Auth refuses the bearer token alone on `/token`, in browsers and on iOS alike: the
-    // session cookie has to go too (the platform cookie store keeps it between launches).
+    // Neon Auth refuses the bearer token alone on `/token`: the session cookie has to go too.
     // A cookie sent by hand only reaches the server with the platform store off: on iOS, the
-    // stored cookies for the domain otherwise replace the hand-written `Cookie` header.
+    // stored cookies for the domain otherwise replace the hand-written `Cookie` header. With the
+    // store off, the cookies of the response are not kept either: `keepSession` saves the session one.
     return await fetchWithTimeout(`${CLOUD.authUrl}${path}`, {
       ...init,
       headers,
-      credentials: init.cookie ? 'omit' : 'include',
+      credentials: cookie ? 'omit' : 'include',
     });
   } catch {
     throw new AuthError('network');
@@ -111,7 +140,7 @@ type SessionBody = {
   user?: { email: string; name: string };
 };
 
-async function post(path: string, body: object, session?: string): Promise<Response> {
+async function post(path: string, body: object, session?: StoredSession): Promise<Response> {
   const res = await call(path, { method: 'POST', body: JSON.stringify(body), session });
   if (!res.ok) throw await errorFrom(res);
   return res;
@@ -119,9 +148,9 @@ async function post(path: string, body: object, session?: string): Promise<Respo
 
 /** Keeps the session a response carries. Null when it carries none. */
 async function keepSession(res: Response, data: SessionBody): Promise<Account | null> {
-  const session = res.headers.get('set-auth-token') ?? data.token ?? data.session?.token;
-  if (!session) return null;
-  await store.set(session);
+  const token = res.headers.get('set-auth-token') ?? data.token ?? data.session?.token;
+  if (!token) return null;
+  await store.set({ token, cookie: sessionCookie(res.headers.get('set-cookie')) });
   jwtCache = null;
   accountChanged();
   return { email: data.user?.email ?? '', name: data.user?.name ?? '' };
@@ -142,6 +171,11 @@ export function challengeCookie(setCookie: string | null): string | null {
   // Neon Auth sets the cookie twice, once under a misspelled name (`session_challange`): send both.
   const found = (setCookie ?? '').match(/__Secure-neon-auth\.session_chall[ae]nge=[^;,\s]+/g);
   return found?.length ? found.join('; ') : null;
+}
+
+/** `name=value` of the session cookie from a `set-cookie` header, when the platform shows it (not on web). */
+export function sessionCookie(setCookie: string | null): string | null {
+  return /__Secure-neon-auth\.session_token=[^;,\s]+/.exec(setCookie ?? '')?.[0] ?? null;
 }
 
 /** Where the system browser hands control back to the app (the `tatakae` scheme of app.json). */

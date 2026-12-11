@@ -8,7 +8,7 @@ import { playOnboardingSound, stopOnboardingSound } from '../audio/playOnboardin
 import { FeatureBackdrop } from '../onboarding/features/FeatureLayout';
 import { EMBLEM_SIZE, SystemEmblem } from '../onboarding/v7/SystemEmblem';
 import { withAlpha } from '../theme/color';
-import { rpgFont } from '../theme/tokens';
+import { glowRoom, rpgFont } from '../theme/tokens';
 import { useTheme } from '../theme/ThemeProvider';
 import { registerSystemBoot } from './systemBoot';
 
@@ -347,9 +347,10 @@ const styles = StyleSheet.create({
     fontFamily: rpgFont.display,
     fontSize: 96,
     lineHeight: 108,
-    marginTop: 8,
     textShadowOffset: { width: 0, height: 0 },
     textShadowRadius: 22,
+    ...glowRoom(22),
+    marginTop: 8 + glowRoom(22).marginVertical,
   },
   panel: { position: 'absolute', left: 0, right: 0, backgroundColor: '#000' },
 });

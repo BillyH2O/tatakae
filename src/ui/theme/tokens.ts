@@ -1296,3 +1296,14 @@ export const leaderboardUi = {
   meAvatar: 38,
   sheetAvatar: 92,
 } as const;
+
+/**
+ * Room around a centred glowing text. Phones cut a text shadow at the edge of the text box, which
+ * draws the box as a visible rectangle. The box takes the full width, and the vertical padding lets
+ * the glow fade out inside it (the negative margin keeps the layout unchanged).
+ * `radius` is the style's `textShadowRadius`; the parent must be as wide as the page.
+ */
+export function glowRoom(radius: number) {
+  const room = Math.ceil(radius * 1.5);
+  return { alignSelf: 'stretch', textAlign: 'center', paddingVertical: room, marginVertical: -room } as const;
+}

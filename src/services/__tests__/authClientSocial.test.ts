@@ -1,5 +1,5 @@
 import { fetchWithTimeout } from '../net/fetchWithTimeout';
-import { AuthError, authClient, challengeCookie } from '../sync/authClient';
+import { AuthError, authClient, challengeCookie, sessionCookie } from '../sync/authClient';
 
 jest.mock('react-native', () => ({ Platform: { OS: 'ios' } }));
 jest.mock('expo-secure-store', () => {
@@ -82,6 +82,47 @@ describe('social sign-in', () => {
     const [, init] = fetchMock.mock.calls[1] as [string, { headers: Record<string, string>; credentials: string }];
     expect(init.credentials).toBe('omit');
     expect(init.headers.Cookie).toBe('__Secure-neon-auth.session_challenge=a; __Secure-neon-auth.session_challange=a');
+  });
+
+  it('sends the session cookie of the exchange on the calls that follow, until sign-out', async () => {
+    const cookie = '__Secure-neon-auth.session_token=s.sig%3D';
+    fetchMock
+      .mockResolvedValueOnce(
+        json({ url: 'https://auth.example/init?token=t' }, { headers: { 'set-cookie': '__Secure-neon-auth.session_challenge=a; Path=/' } }),
+      )
+      .mockResolvedValueOnce(
+        json(
+          { session: { token: 's' }, user: { email: 'a@b.co', name: 'A' } },
+          { headers: { 'set-cookie': `__Secure-neon-auth.session_challenge=; Max-Age=0, ${cookie}; Path=/; HttpOnly` } },
+        ),
+      )
+      .mockResolvedValueOnce(json({ token: 'jwt' }))
+      .mockResolvedValueOnce(json({ success: true }))
+      .mockResolvedValueOnce(json({ success: true }));
+    WebBrowser.openAuthSessionAsync.mockResolvedValue({ type: 'success', url: 'tatakae://auth/callback?neon_auth_session_verifier=v' });
+
+    await authClient.signInWithProvider('google');
+    await expect(authClient.getJwt()).resolves.toBe('jwt');
+    await authClient.signOut();
+
+    for (const [index, path] of [[2, '/token'], [3, '/sign-out']] as const) {
+      const [url, init] = fetchMock.mock.calls[index] as [string, { headers: Record<string, string>; credentials: string }];
+      expect(url).toContain(path);
+      expect(init.headers).toMatchObject({ Cookie: cookie, Authorization: 'Bearer s', Origin: expect.stringMatching(/^https:/) });
+      expect(init.credentials).toBe('omit');
+    }
+
+    // Nothing of the closed session is left for the next one.
+    await authClient.requestPasswordReset('a@b.co');
+    const [, next] = fetchMock.mock.calls[4] as [string, { headers: Record<string, string> }];
+    expect(next.headers.Cookie).toBeUndefined();
+    await expect(authClient.getJwt()).rejects.toMatchObject({ code: 'expired' });
+  });
+
+  it('reads the session cookie out of a set-cookie header, not a cleared one', () => {
+    expect(sessionCookie('__Secure-neon-auth.session_token=a.b%3D; Path=/')).toBe('__Secure-neon-auth.session_token=a.b%3D');
+    expect(sessionCookie('__Secure-neon-auth.session_token=; Max-Age=0')).toBeNull();
+    expect(sessionCookie(null)).toBeNull();
   });
 
   it('fails cleanly when the verifier exchange returns no session', async () => {

@@ -21,7 +21,7 @@ import { DisciplineRadar } from '../components/DisciplineRadar';
 import { withAlpha } from '../theme/color';
 import { font } from '../theme/fonts';
 import { useTheme } from '../theme/ThemeProvider';
-import { radius, rpgFont, space, type } from '../theme/tokens';
+import { glowRoom, radius, rpgFont, space, type } from '../theme/tokens';
 import { useDemoClock } from './features/demoMotion';
 
 const t = en.onboarding.projection;
@@ -263,8 +263,8 @@ export function ProjectionStep({ reducedMotion, ...input }: Props) {
 }
 
 const styles = StyleSheet.create({
-  headline: { gap: space.sm, alignItems: 'center', paddingHorizontal: space.sm },
-  title: { fontFamily: font.titleMedium, fontSize: 32, lineHeight: 38, textAlign: 'center' },
+  headline: { alignSelf: 'stretch', gap: space.sm, alignItems: 'center', paddingHorizontal: space.sm },
+  title: { fontFamily: font.titleMedium, fontSize: 32, lineHeight: 38, ...glowRoom(14) },
   strong: { fontFamily: font.title, textShadowOffset: { width: 0, height: 0 }, textShadowRadius: 14 },
   line: { ...type.body, fontSize: 16, lineHeight: 22, textAlign: 'center' },
   grid: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-between', rowGap: space.sm },

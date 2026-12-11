@@ -52,7 +52,7 @@ import { withAlpha } from '../theme/color';
 import { font } from '../theme/fonts';
 import { wallpaperForTheme } from '../theme/themeArt';
 import { useTheme } from '../theme/ThemeProvider';
-import { radius, space, type } from '../theme/tokens';
+import { glowRoom, radius, space, type } from '../theme/tokens';
 import { primeTutorialStatus } from '../tour/useTutorial';
 import { ChronoBackdrop } from '../focus/running/ChronoBackdrop';
 import { useDemoClock } from './features/demoMotion';
@@ -832,15 +832,15 @@ const styles = StyleSheet.create({
   body: { ...type.body, fontSize: 16, lineHeight: 22 },
   kicker: { ...type.label, fontSize: 13, letterSpacing: 1.5, textTransform: 'uppercase', textAlign: 'center' },
   hint: { ...type.caption },
-  shock: { alignItems: 'center', gap: space.sm },
+  shock: { alignSelf: 'stretch', alignItems: 'center', gap: space.sm },
   shockLead: { fontFamily: font.titleMedium, fontSize: 26, lineHeight: 32, textAlign: 'center' },
   shockYears: {
     fontFamily: font.title,
     fontSize: 84,
     lineHeight: 96,
-    textAlign: 'center',
     textShadowOffset: { width: 0, height: 0 },
     textShadowRadius: 24,
+    ...glowRoom(24),
   },
   shockBasis: { ...type.caption, textAlign: 'center', marginTop: space.md },
   reveal: { alignItems: 'center', gap: space.sm },

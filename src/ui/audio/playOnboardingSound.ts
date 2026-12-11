@@ -11,7 +11,7 @@ const tracks = {
   paper: require('../../../assets/song/onboarding/paper-swipe.mp3'),
   /** The forge's checklist filling. */
   progress: require('../../../assets/song/onboarding/progress-bar.mp3'),
-  /** The guide typing its question. */
+  /** The guide typing its question. Looped until the line is out: long lines outlast the clip. */
   typing: require('../../../assets/song/onboarding/typing.mp3'),
   /** The plan revealed, the oath sealed. */
   treasure: require('../../../assets/song/onboarding/treasure.mp3'),
@@ -28,6 +28,8 @@ const tracks = {
 export type OnboardingSoundId = keyof typeof tracks;
 
 const VOLUME = 0.8;
+/** Sounds that repeat until `stopOnboardingSound` cuts them, however long the animation runs. */
+const LOOPED: ReadonlySet<OnboardingSoundId> = new Set<OnboardingSoundId>(['typing']);
 const players = new Map<OnboardingSoundId, AudioPlayer>();
 let audioModeReady = false;
 
@@ -41,6 +43,7 @@ function playerFor(id: OnboardingSoundId): AudioPlayer {
   const existing = players.get(id);
   if (existing) return existing;
   const created = createAudioPlayer(tracks[id]);
+  created.loop = LOOPED.has(id);
   players.set(id, created);
   return created;
 }
